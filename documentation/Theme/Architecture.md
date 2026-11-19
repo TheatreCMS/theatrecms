@@ -11,6 +11,8 @@ themes/
         │   ├── base.html.twig
         │   └── admin.html.twig  ← (admin stays in core, not themed)
         ├── index.html.twig
+        ├── blocks/             ← overrides for Editor.js block markup (see blocks.md)
+        │   └── quote.html.twig
         └── partials/
             ├── header.html.twig
             ├── footer.html.twig

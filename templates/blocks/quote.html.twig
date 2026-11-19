@@ -1,0 +1,10 @@
+{#-
+ # Quote block.
+ #
+ # text     Markup  the quote's sanitized HTML
+ # caption  Markup  the attribution's sanitized HTML, empty when there is none
+ # block    array   the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<blockquote><p>{{ text }}</p>
+{%- if caption is not empty %}<cite>&mdash; {{ caption }}</cite>{% endif -%}
+</blockquote>

@@ -5,6 +5,12 @@
  *
  * Converts Editor.js content (JSON string or decoded array) into safe HTML.
  *
+ * Each block renders through a Twig template, `blocks/<type>.html.twig`: core's are in
+ * templates/blocks/, and a theme overrides one by shipping the same path in its own
+ * templates/ directory (or adds one for a block type core doesn't know). This class
+ * validates and sanitizes each block's data into the template's variables; the
+ * templates only lay out markup. See documentation/Theme/blocks.md.
+ *
  * This class accepts Editor.js payloads in one of three forms:
  * - a JSON string containing the full Editor.js object (with a top-level "blocks" array),
  * - a decoded array (either the full Editor.js object or a plain array of blocks),
@@ -41,17 +47,17 @@
  *
  * Usage example:
  * $themeManager = new ThemeManager(APP_ROOT . '/www/themes', 'default');
- * $converter = new EditorJsHtmlConverter($themeManager);
+ * $converter = new EditorJsHtmlConverter($themeManager, fn() => $twig->getEnvironment());
  * $html = $converter->toHtml($editorJsJsonString);
- *
- * Note: This class focuses on producing markup suitable for rendering in a
- * typical CMS frontend. It intentionally keeps output formatting minimal and
- * trusts higher-level templates/styles to apply presentation.
  */
 
 namespace TheatreCMS\Text;
 
+use Closure;
 use TheatreCMS\Theme\ThemeManager;
+use Twig\Environment;
+use Twig\Loader\FilesystemLoader;
+use Twig\Markup;
 
 class EditorJsHtmlConverter
 {
@@ -78,16 +84,29 @@ class EditorJsHtmlConverter
 
     /**
      * Used only when the active theme's theme.json doesn't declare a
-     * settings.color.palette, so a quote/callout block always has something
-     * to render. Keep in sync with FALLBACK_COLOR_PALETTE in
-     * www/assets/js/editorjs/quote-color-scheme.js and callout.js.
+     * settings.color.palette, so a callout block always has something to
+     * render. Keep in sync with FALLBACK_COLOR_PALETTE in
+     * www/assets/js/editorjs/callout.js.
      */
     private const FALLBACK_COLOR_PALETTE = [
         ['name' => 'grey', 'label' => 'Grey', 'color' => '#94a3b8'],
     ];
 
-    public function __construct(private readonly ThemeManager $themeManager)
-    {
+    /** A block type that can name a template file: blocks/<type>.html.twig. */
+    private const BLOCK_TYPE_PATTERN = '/^[A-Za-z0-9_-]+$/';
+
+    private ?Environment $twig = null;
+
+    /**
+     * @param (Closure(): Environment)|null $twigFactory The Twig environment to render block
+     *        templates with, which resolves the active theme's overrides. Fetched on first
+     *        render, since the app's Twig environment itself depends on this converter.
+     *        Without it, only core's templates (templates/blocks/) are used.
+     */
+    public function __construct(
+        private readonly ThemeManager $themeManager,
+        private readonly ?Closure $twigFactory = null,
+    ) {
     }
 
     /**
@@ -211,51 +230,109 @@ class EditorJsHtmlConverter
     }
 
     /**
-     * Dispatch rendering for a single block.
+     * Render one block, then pass the HTML through the `theatrecms/render_block` filter
+     * (WordPress's `render_block`) with the block, so plugins and themes can change a
+     * block's markup or render block types core doesn't know. The filter also runs for
+     * blocks inside columns. Its result is inserted as-is: a callback that adds content
+     * from the block's data must sanitize it.
      *
      * @param array $block Block array with keys 'type' and optional 'data'
      * @return string Rendered HTML for the block (empty string if unsupported/empty)
      */
     private function renderBlock(array $block): string
     {
-        $type = $block['type'] ?? 'paragraph';
-        $data = $block['data'] ?? [];
-
-        return match ($type) {
-            'header'        => $this->renderHeader($data),
-            'list'          => $this->renderList($data),
-            'quote'         => $this->renderQuote($data),
-            'callout'       => $this->renderCallout($data),
-            'image'         => $this->renderImage($data),
-            'imageGallery'  => $this->renderGallery($data),
-            'carousel'      => $this->renderCarousel($data),
-            'linkTool'      => $this->renderBookmark($data),
-            'ctaCard'       => $this->renderCtaCard($data),
-            'columns'       => $this->renderColumns($data),
-            'delimiter'     => '<hr />',
-            'sponsorBlock'  => '<div class="editorjs-sponsor-block"></div>',
-            'scheduleBlock' => '<div class="editorjs-schedule-block"></div>',
-            'checklist'     => $this->renderChecklist($data),
-            'code'          => $this->renderCode($data),
-            default         => $this->renderParagraph($data),
-        };
+        return (string) apply_filters('theatrecms/render_block', $this->renderCoreBlock($block), $block);
     }
 
     /**
-     * Render a columns block (@calumk/editorjs-columns): side-by-side columns, each an
-     * Editor.js document whose blocks render like top-level ones. Empty columns are kept
-     * so the others stay in place. A columns block inside a column is skipped: the editor
-     * can't create one, and skipping it bounds the recursion on hand-made payloads.
-     * Layout comes from www/assets/css/columns.css.
-     *
-     * @param array $data Expecting ['cols' => [['blocks' => array], ...]]
-     * @return string HTML columns wrapper, or empty string when no column has content
+     * Render a block through its template, `blocks/<type>.html.twig`. Each core type's
+     * method below validates and sanitizes the block's data into the template's variables
+     * and decides when the block renders nothing. A type core doesn't know renders with
+     * its template when a theme or plugin provides one (variables: `block` only), and as
+     * a paragraph otherwise.
      */
-    private function renderColumns(array $data): string
+    private function renderCoreBlock(array $block): string
+    {
+        $type = is_string($block['type'] ?? null) ? $block['type'] : 'paragraph';
+        $data = is_array($block['data'] ?? null) ? $block['data'] : [];
+
+        $vars = match ($type) {
+            'paragraph'     => $this->paragraphVars($data),
+            'header'        => $this->headerVars($data),
+            'list'          => $this->listVars($data),
+            'quote'         => $this->quoteVars($data),
+            'callout'       => $this->calloutVars($data),
+            'image'         => $this->imageVars($data),
+            'imageGallery'  => $this->galleryVars($data),
+            'carousel'      => $this->carouselVars($data),
+            'linkTool'      => $this->bookmarkVars($data),
+            'ctaCard'       => $this->ctaCardVars($data),
+            'columns'       => $this->columnsVars($data),
+            'checklist'     => $this->checklistVars($data),
+            'code'          => $this->codeVars($data),
+            'delimiter', 'sponsorBlock', 'scheduleBlock' => [],
+            default         => false,
+        };
+
+        if ($vars === false) {
+            if (preg_match(self::BLOCK_TYPE_PATTERN, $type) && $this->twig()->getLoader()->exists($this->templateName($type))) {
+                return $this->renderTemplate($type, $block, []);
+            }
+
+            $type = 'paragraph';
+            $vars = $this->paragraphVars($data);
+        }
+
+        return $vars === null ? '' : $this->renderTemplate($type, $block, $vars);
+    }
+
+    /**
+     * @param array<string, mixed> $vars
+     */
+    private function renderTemplate(string $type, array $block, array $vars): string
+    {
+        return trim($this->twig()->render($this->templateName($type), ['block' => $block] + $vars));
+    }
+
+    private function templateName(string $type): string
+    {
+        return 'blocks/' . $type . '.html.twig';
+    }
+
+    private function twig(): Environment
+    {
+        if ($this->twig === null) {
+            $this->twig = $this->twigFactory !== null
+                ? ($this->twigFactory)()
+                : new Environment(new FilesystemLoader(dirname(__DIR__, 2) . '/templates'), ['autoescape' => 'html']);
+        }
+
+        return $this->twig;
+    }
+
+    /**
+     * Mark already-sanitized HTML as safe, so templates print it with `{{ }}` unescaped.
+     */
+    private function html(string $html): Markup
+    {
+        return new Markup($html, 'UTF-8');
+    }
+
+    /**
+     * @param array $data Expecting ['cols' => [['blocks' => array], ...]]
+     * @return array{columns: list<Markup>}|null Each column's rendered blocks; null when no column has content
+     *
+     * A columns block (@calumk/editorjs-columns) is side-by-side columns, each an Editor.js
+     * document whose blocks render like top-level ones. Empty columns are kept so the others
+     * stay in place. A columns block inside a column is skipped: the editor can't create one,
+     * and skipping it bounds the recursion on hand-made payloads. Layout comes from
+     * www/assets/css/columns.css.
+     */
+    private function columnsVars(array $data): ?array
     {
         $cols = $data['cols'] ?? [];
         if (!is_array($cols)) {
-            return '';
+            return null;
         }
 
         $columns = [];
@@ -277,159 +354,109 @@ class EditorJsHtmlConverter
             }
 
             $hasContent = $hasContent || $html !== [];
-            $columns[] = '<div class="editorjs-columns__column">' . implode("\n", $html) . '</div>';
+            $columns[] = $this->html(implode("\n", $html));
         }
 
-        if (!$hasContent) {
-            return '';
-        }
-
-        return sprintf(
-            '<div class="editorjs-columns" data-columns="%d">%s</div>',
-            count($columns),
-            implode('', $columns)
-        );
+        return $hasContent ? ['columns' => $columns] : null;
     }
 
     /**
-     * Render a paragraph block.
-     *
      * @param array $data Expecting ['text' => string]
-     * @return string HTML <p> element or empty string
      */
-    private function renderParagraph(array $data): string
+    private function paragraphVars(array $data): ?array
     {
-        $text = $this->sanitizeText($data['text'] ?? '');
-        return $text === '' ? '' : sprintf('<p>%s</p>', $text);
+        $text = $this->sanitizeText((string) ($data['text'] ?? ''));
+
+        return $text === '' ? null : ['text' => $this->html($text)];
     }
 
     /**
-     * Render a header block.
-     *
      * @param array $data Expecting ['level' => int, 'text' => string]
-     * @return string HTML <h1>-<h6> or empty string
      */
-    private function renderHeader(array $data): string
+    private function headerVars(array $data): ?array
     {
-        $level = max(1, min(6, (int)($data['level'] ?? 1)));
-        $text = $this->sanitizeText($data['text'] ?? '');
-        return $text === '' ? '' : sprintf('<h%d>%s</h%d>', $level, $text, $level);
+        $text = $this->sanitizeText((string) ($data['text'] ?? ''));
+        if ($text === '') {
+            return null;
+        }
+
+        return ['level' => max(1, min(6, (int) ($data['level'] ?? 1))), 'text' => $this->html($text)];
     }
 
     /**
-     * Render a list (ordered or unordered).
-     *
-     * Supports both the legacy flat Editor.js list format (`items` is an array
-     * of plain strings) and the modern nested-list format (`items` is an array
-     * of `{content, items}` objects, where `items` holds child list items of
-     * the same shape).
+     * Supports both the legacy flat Editor.js list format (`items` is an array of plain
+     * strings) and the modern nested-list format (`items` is an array of `{content, items}`
+     * objects, where `items` holds child list items of the same shape).
      *
      * @param array $data Expecting ['items' => array, 'style' => 'ordered'|'unordered']
-     * @return string HTML <ol>/<ul> list or empty string
+     * @return array{tag: string, items: list<array{content: Markup, items: list<mixed>}>}|null
      */
-    private function renderList(array $data): string
+    private function listVars(array $data): ?array
     {
         $items = $data['items'] ?? [];
         if (!is_array($items) || $items === []) {
-            return '';
+            return null;
         }
 
-        $tag = ($data['style'] ?? 'unordered') === 'ordered' ? 'ol' : 'ul';
-        $lines = $this->renderListItems($items, $tag);
+        $listItems = $this->listItems($items);
+        if ($listItems === []) {
+            return null;
+        }
 
-        return $lines === '' ? '' : sprintf('<%s>%s</%s>', $tag, $lines, $tag);
+        return ['tag' => ($data['style'] ?? 'unordered') === 'ordered' ? 'ol' : 'ul', 'items' => $listItems];
     }
 
     /**
-     * Render a (possibly nested) array of Editor.js list items as <li> markup.
-     *
-     * @param array $items
-     * @param string $tag The list tag ('ol' or 'ul') to use for any nested sub-lists
-     * @return string Concatenated <li>...</li> markup, or empty string if no items rendered
+     * @return list<array{content: Markup, items: list<mixed>}> The items with content or children
      */
-    private function renderListItems(array $items, string $tag): string
+    private function listItems(array $items): array
     {
-        $lines = [];
+        $listItems = [];
 
         foreach ($items as $item) {
             if (is_array($item)) {
-                $text = $this->sanitizeText((string)($item['content'] ?? ''));
-                $children = $item['items'] ?? [];
-                $nested = is_array($children) && $children !== []
-                    ? $this->renderListItems($children, $tag)
-                    : '';
+                $text = $this->sanitizeText((string) ($item['content'] ?? ''));
+                $children = is_array($item['items'] ?? null) ? $this->listItems($item['items']) : [];
             } else {
-                $text = $this->sanitizeText((string)$item);
-                $nested = '';
+                $text = $this->sanitizeText((string) $item);
+                $children = [];
             }
 
-            if ($text === '' && $nested === '') {
-                continue;
+            if ($text !== '' || $children !== []) {
+                $listItems[] = ['content' => $this->html($text), 'items' => $children];
             }
-
-            $inner = $nested === '' ? $text : sprintf('%s<%s>%s</%s>', $text, $tag, $nested, $tag);
-            $lines[] = sprintf('<li>%s</li>', $inner);
         }
 
-        return implode('', $lines);
+        return $listItems;
     }
 
     /**
-     * Render a quote block.
-     *
-     * @param array $data Expecting ['text' => string, 'caption' => string|null, 'colorScheme' => string|null]
-     * @return string HTML blockquote or empty string
+     * @param array $data Expecting ['text' => string, 'caption' => string|null]
      */
-    private function renderQuote(array $data): string
+    private function quoteVars(array $data): ?array
     {
-        $text = $this->sanitizeText($data['text'] ?? '');
+        $text = $this->sanitizeText((string) ($data['text'] ?? ''));
         if ($text === '') {
-            return '';
+            return null;
         }
 
-        $caption = $this->sanitizeText($data['caption'] ?? '');
-        $body = sprintf('<p>%s</p>', $text);
-        if ($caption !== '') {
-            $body .= sprintf('<cite>%s</cite>', $caption);
-        }
-
-        $colorScheme = (string) ($data['colorScheme'] ?? '');
-        $color = $this->resolveThemeColor($colorScheme);
-
-        return sprintf(
-            '<blockquote class="kg-card kg-callout-card" style="background-color: %s;">%s</blockquote>',
-            htmlspecialchars($color, ENT_QUOTES, 'UTF-8'),
-            $body
-        );
+        return [
+            'text' => $this->html($text),
+            'caption' => $this->html($this->sanitizeText((string) ($data['caption'] ?? ''))),
+        ];
     }
 
     /**
-     * Render a callout block: an icon + label header over body text, on a
-     * colored background.
+     * A callout: an icon + label header over body text, on a colored background.
      *
      * @param array $data Expecting ['text' => string, 'label' => string|null, 'icon' => string|null, 'colorScheme' => string|null]
-     * @return string HTML callout card or empty string
+     * @return array{text: Markup, label: Markup, icon: Markup, style: string}|null
      */
-    private function renderCallout(array $data): string
+    private function calloutVars(array $data): ?array
     {
-        $text = $this->sanitizeText($data['text'] ?? '');
+        $text = $this->sanitizeText((string) ($data['text'] ?? ''));
         if ($text === '') {
-            return '';
-        }
-
-        $label = $this->sanitizeText($data['label'] ?? '');
-        $icon = $this->sanitizeText($data['icon'] ?? '');
-
-        $header = '';
-        if ($icon !== '' || $label !== '') {
-            $header = '<div class="kg-callout-header">';
-            if ($icon !== '') {
-                $header .= sprintf('<span class="kg-callout-icon">%s</span>', $icon);
-            }
-            if ($label !== '') {
-                $header .= sprintf('<span class="kg-callout-label">%s</span>', $label);
-            }
-            $header .= '</div>';
+            return null;
         }
 
         $styles = [];
@@ -460,19 +487,15 @@ class EditorJsHtmlConverter
 
         $style = '';
         foreach ($styles as $property => $value) {
-            $style .= sprintf(
-                '%s: %s; ',
-                $property,
-                htmlspecialchars($value, ENT_QUOTES, 'UTF-8')
-            );
+            $style .= sprintf('%s: %s; ', $property, $value);
         }
 
-        return sprintf(
-            '<div class="kg-card kg-callout-card" style="%s">%s<p>%s</p></div>',
-            rtrim($style),
-            $header,
-            $text
-        );
+        return [
+            'text' => $this->html($text),
+            'label' => $this->html($this->sanitizeText((string) ($data['label'] ?? ''))),
+            'icon' => $this->html($this->sanitizeText((string) ($data['icon'] ?? ''))),
+            'style' => rtrim($style),
+        ];
     }
 
     /**
@@ -517,24 +540,21 @@ class EditorJsHtmlConverter
     }
 
     /**
-     * Render an image block.
-     *
-     * Validates the image URL; if invalid, returns an empty string. Caption and
-     * image presentation flags (stretched, withBorder, withBackground) are
-     * honored via CSS classes.
+     * An image; null when its URL is invalid. The stretched/withBorder/withBackground
+     * flags become CSS classes.
      *
      * @param array $data Expecting keys like 'file' (array with 'url'/'caption'), 'url', 'caption', 'stretched', 'withBorder', 'withBackground'
-     * @return string HTML <figure> with <img> (and optional <figcaption>) or empty string
+     * @return array{url: string, alt: string, caption: Markup, classes: list<string>}|null
      */
-    private function renderImage(array $data): string
+    private function imageVars(array $data): ?array
     {
-        $file = $data['file'] ?? [];
-        $url = $this->sanitizeImageUrl($file['url'] ?? $data['url'] ?? '');
+        $file = is_array($data['file'] ?? null) ? $data['file'] : [];
+        $url = $this->sanitizeImageUrl((string) ($file['url'] ?? $data['url'] ?? ''));
         if ($url === '') {
-            return '';
+            return null;
         }
 
-        $caption = $this->sanitizeText($data['caption'] ?? $file['caption'] ?? '');
+        $caption = $this->sanitizeText((string) ($data['caption'] ?? $file['caption'] ?? ''));
         $classes = ['editorjs-image'];
         if (!empty($data['stretched'])) {
             $classes[] = 'editorjs-image--stretched';
@@ -546,161 +566,88 @@ class EditorJsHtmlConverter
             $classes[] = 'editorjs-image--background';
         }
 
-        $classAttr = implode(' ', $classes);
-        $escapedUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-        $escapedAlt = htmlspecialchars($caption, ENT_QUOTES, 'UTF-8');
-
-        $figure = '<figure class="' . $classAttr . '"><img src="' . $escapedUrl . '" alt="' . $escapedAlt . '" loading="lazy" /></figure>';
-
-        if ($caption !== '') {
-            // Note: $caption is sanitized text (may contain a small set of inline tags);
-            // keep the original behaviour of rendering the caption as HTML inside <figcaption>.
-            $figure = '<figure class="' . $classAttr . '"><img src="' . $escapedUrl . '" alt="' . $escapedAlt . '" loading="lazy" /><figcaption>' . $caption . '</figcaption></figure>';
-        }
-
-        return $figure;
+        return ['url' => $url, 'alt' => $this->plainText($caption), 'caption' => $this->html($caption), 'classes' => $classes];
     }
 
     /**
-     * Render an image gallery block.
-     *
-     * @param array $data Expecting ['items' => [['url' => string, 'caption' => string], ...], 'layout' => string, 'caption' => string]
-     * @return string HTML gallery figure or empty string
+     * @return list<array{url: string, alt: string, caption: Markup}> The items with a valid image URL
      */
-    private function renderGallery(array $data): string
+    private function imageItems(mixed $items): array
     {
-        $items = $data['items'] ?? [];
-        if (!is_array($items) || $items === []) {
-            return '';
+        if (!is_array($items)) {
+            return [];
         }
 
-        $layout = in_array($data['layout'] ?? '', ['grid', 'list'], true)
-            ? $data['layout']
-            : 'grid';
-
-        $figures = [];
+        $images = [];
         foreach ($items as $item) {
-            if (!is_array($item)) {
+            if (!is_array($item) || !is_string($item['url'] ?? null)) {
                 continue;
             }
 
-            $rawUrl = $item['url'] ?? '';
-            if (!is_string($rawUrl)) {
-                continue;
-            }
-
-            $url = $this->sanitizeImageUrl($rawUrl);
+            $url = $this->sanitizeImageUrl($item['url']);
             if ($url === '') {
                 continue;
             }
-            $rawCaption = $item['caption'] ?? '';
-            $caption = is_string($rawCaption) ? $this->sanitizeText($rawCaption) : '';
-            $escapedUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-            $escapedAlt = htmlspecialchars(strip_tags($caption), ENT_QUOTES, 'UTF-8');
 
-            $fig = '<figure class="editorjs-gallery__item"><img src="' . $escapedUrl . '" alt="' . $escapedAlt . '" loading="lazy" />';
-            if ($caption !== '') {
-                $fig .= '<figcaption>' . $caption . '</figcaption>';
-            }
-            $fig .= '</figure>';
-            $figures[] = $fig;
+            $caption = is_string($item['caption'] ?? null) ? $this->sanitizeText($item['caption']) : '';
+            $images[] = ['url' => $url, 'alt' => $this->plainText($caption), 'caption' => $this->html($caption)];
         }
 
-        if ($figures === []) {
-            return '';
-        }
-
-        $gallery = sprintf(
-            '<div class="editorjs-gallery" data-layout="%s">%s</div>',
-            htmlspecialchars($layout, ENT_QUOTES, 'UTF-8'),
-            implode('', $figures)
-        );
-
-        $galleryCaption = $this->sanitizeText($data['caption'] ?? '');
-        if ($galleryCaption !== '') {
-            return '<figure class="editorjs-gallery-wrap">'
-                . $gallery
-                . '<figcaption>' . $galleryCaption . '</figcaption>'
-                . '</figure>';
-        }
-
-        return $gallery;
+        return $images;
     }
 
     /**
-     * Render a carousel block: a sliding carousel of images with optional
-     * captions, arrows, dots, and autoplay.
+     * @param array $data Expecting ['items' => [['url' => string, 'caption' => string], ...], 'layout' => string, 'caption' => string]
+     * @return array{items: list<array{url: string, alt: string, caption: Markup}>, layout: string, caption: Markup}|null
+     */
+    private function galleryVars(array $data): ?array
+    {
+        $items = $this->imageItems($data['items'] ?? []);
+        if ($items === []) {
+            return null;
+        }
+
+        return [
+            'items' => $items,
+            'layout' => in_array($data['layout'] ?? '', ['grid', 'list'], true) ? $data['layout'] : 'grid',
+            'caption' => $this->html($this->sanitizeText((string) ($data['caption'] ?? ''))),
+        ];
+    }
+
+    /**
+     * A sliding carousel of images with optional captions, arrows, dots, and autoplay.
      *
      * @param array $data Expecting ['items' => [['url' => string, 'caption' => string], ...], 'autoplay' => bool, 'autoplaySpeed' => int, 'showArrows' => bool, 'showDots' => bool]
-     * @return string HTML carousel wrapper or empty string when no valid slides remain
+     * @return array{slides: list<array{url: string, alt: string, caption: Markup}>, autoplay: bool, autoplaySpeed: int, showArrows: bool, showDots: bool}|null
      */
-    private function renderCarousel(array $data): string
+    private function carouselVars(array $data): ?array
     {
-        $items = $data['items'] ?? [];
-        if (!is_array($items) || $items === []) {
-            return '';
-        }
-
-        $slides = [];
-        foreach ($items as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
-
-            $rawUrl = $item['url'] ?? '';
-            if (!is_string($rawUrl)) {
-                continue;
-            }
-
-            $url = $this->sanitizeImageUrl($rawUrl);
-            if ($url === '') {
-                continue;
-            }
-            $rawCaption = $item['caption'] ?? '';
-            $caption = is_string($rawCaption) ? $this->sanitizeText($rawCaption) : '';
-            $escapedUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-            $escapedAlt = htmlspecialchars(strip_tags($caption), ENT_QUOTES, 'UTF-8');
-
-            $slide = '<figure class="editorjs-carousel__slide"><img src="' . $escapedUrl . '" alt="' . $escapedAlt . '" loading="lazy" />';
-            if ($caption !== '') {
-                $slide .= '<figcaption>' . $caption . '</figcaption>';
-            }
-            $slide .= '</figure>';
-            $slides[] = $slide;
-        }
-
+        $slides = $this->imageItems($data['items'] ?? []);
         if ($slides === []) {
-            return '';
+            return null;
         }
 
-        $autoplaySpeed = max(1000, (int) ($data['autoplaySpeed'] ?? 3000));
-
-        return sprintf(
-            '<div class="editorjs-carousel" data-autoplay="%s" data-autoplay-speed="%d" data-arrows="%s" data-dots="%s">%s</div>',
-            !empty($data['autoplay']) ? 'true' : 'false',
-            $autoplaySpeed,
-            array_key_exists('showArrows', $data) ? (!empty($data['showArrows']) ? 'true' : 'false') : 'true',
-            array_key_exists('showDots', $data) ? (!empty($data['showDots']) ? 'true' : 'false') : 'true',
-            implode('', $slides)
-        );
+        return [
+            'slides' => $slides,
+            'autoplay' => !empty($data['autoplay']),
+            'autoplaySpeed' => max(1000, (int) ($data['autoplaySpeed'] ?? 3000)),
+            'showArrows' => !array_key_exists('showArrows', $data) || !empty($data['showArrows']),
+            'showDots' => !array_key_exists('showDots', $data) || !empty($data['showDots']),
+        ];
     }
 
     /**
-     * Render a "linkTool" block (@editorjs/link's LinkTool) as a bookmark-style
-     * link card.
-     *
-     * Uses the same markup/class names as Ghost's kg-bookmark-card so themes
-     * that already ship Ghost's cards.css (as this project's default theme
-     * does) render it correctly with no additional styling needed.
+     * A "linkTool" block (@editorjs/link's LinkTool) as a bookmark-style link card, in
+     * Ghost's kg-bookmark-card markup so themes that ship Ghost's cards.css style it.
      *
      * @param array $data Expecting ['link' => string, 'meta' => ['title' => string, 'description' => string, 'image' => ['url' => string], 'publisher' => string, 'icon' => string]]
-     * @return string HTML bookmark card or empty string when the link is missing/unsafe
+     * @return array{url: string, title: Markup, description: Markup, publisher: Markup, icon: string, image: string}|null
      */
-    private function renderBookmark(array $data): string
+    private function bookmarkVars(array $data): ?array
     {
         $url = $this->sanitizeUrl((string) ($data['link'] ?? ''));
         if ($url === '') {
-            return '';
+            return null;
         }
 
         $meta = is_array($data['meta'] ?? null) ? $data['meta'] : [];
@@ -710,126 +657,88 @@ class EditorJsHtmlConverter
             $title = htmlspecialchars((string) (parse_url($url, PHP_URL_HOST) ?: $url), ENT_QUOTES, 'UTF-8');
         }
 
-        $description = $this->sanitizeText((string) ($meta['description'] ?? ''));
-        $publisher = $this->sanitizeText((string) ($meta['publisher'] ?? $meta['author'] ?? ''));
-        $iconUrl = $this->sanitizeUrl((string) ($meta['icon'] ?? ''));
-        $imageUrl = $this->sanitizeUrl((string) ($meta['image']['url'] ?? ''));
-
-        $content = '<div class="kg-bookmark-title">' . $title . '</div>';
-
-        if ($description !== '') {
-            $content .= '<div class="kg-bookmark-description">' . $description . '</div>';
-        }
-
-        if ($publisher !== '' || $iconUrl !== '') {
-            $content .= '<div class="kg-bookmark-metadata">';
-            if ($iconUrl !== '') {
-                $content .= '<img class="kg-bookmark-icon" src="' . htmlspecialchars($iconUrl, ENT_QUOTES, 'UTF-8') . '" alt="">';
-            }
-            if ($publisher !== '') {
-                $content .= '<span class="kg-bookmark-author">' . $publisher . '</span>';
-            }
-            $content .= '</div>';
-        }
-
-        $thumbnail = '';
-        if ($imageUrl !== '') {
-            $thumbnail = '<div class="kg-bookmark-thumbnail"><img src="' . htmlspecialchars($imageUrl, ENT_QUOTES, 'UTF-8') . '" alt="" loading="lazy"></div>';
-        }
-
-        $escapedUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-
-        return '<figure class="kg-card kg-bookmark-card"><a class="kg-bookmark-container" href="' . $escapedUrl . '">'
-            . '<div class="kg-bookmark-content">' . $content . '</div>'
-            . $thumbnail
-            . '</a></figure>';
+        return [
+            'url' => $url,
+            'title' => $this->html($title),
+            'description' => $this->html($this->sanitizeText((string) ($meta['description'] ?? ''))),
+            'publisher' => $this->html($this->sanitizeText((string) ($meta['publisher'] ?? $meta['author'] ?? ''))),
+            'icon' => $this->sanitizeUrl((string) ($meta['icon'] ?? '')),
+            'image' => $this->sanitizeUrl((string) ($meta['image']['url'] ?? '')),
+        ];
     }
 
     /**
-     * Render a "ctaCard" block: a short message plus a button on a colored
-     * background.
-     *
-     * Uses Ghost's kg-cta-card markup (immersive, centered variant) so themes
-     * that already ship Ghost's cards.css render it correctly. The button's
-     * color comes from the site's --ghost-accent-color CSS variable where
-     * defined, with a safe fallback so the button is never invisible.
+     * A "ctaCard" block: a short message plus a button on a colored background, in
+     * Ghost's kg-cta-card markup (immersive, centered variant) so themes that ship
+     * Ghost's cards.css style it. Null when the text or button link is missing/unsafe.
      *
      * @param array $data Expecting ['text' => string, 'buttonText' => string, 'buttonUrl' => string, 'backgroundColor' => string]
-     * @return string HTML CTA card or empty string when the text or button link is missing/unsafe
+     * @return array{text: Markup, buttonText: Markup, buttonUrl: string, background: string}|null
      */
-    private function renderCtaCard(array $data): string
+    private function ctaCardVars(array $data): ?array
     {
         $text = $this->sanitizeText((string) ($data['text'] ?? ''));
         $buttonUrl = $this->sanitizeLinkHref((string) ($data['buttonUrl'] ?? ''));
 
         if ($text === '' || $buttonUrl === '') {
-            return '';
+            return null;
         }
 
         $buttonText = $this->sanitizeText((string) ($data['buttonText'] ?? ''));
-        if ($buttonText === '') {
-            $buttonText = 'Learn more';
-        }
-
         $background = (string) ($data['backgroundColor'] ?? 'purple');
-        if (!in_array($background, self::CTA_BACKGROUND_PRESETS, true)) {
-            $background = 'purple';
-        }
 
-        $escapedUrl = htmlspecialchars($buttonUrl, ENT_QUOTES, 'UTF-8');
-
-        return '<div class="kg-card kg-cta-card kg-cta-bg-' . $background . ' kg-cta-immersive kg-cta-centered">'
-            . '<div class="kg-cta-content"><div class="kg-cta-content-inner">'
-            . '<div class="kg-cta-text"><p>' . $text . '</p></div>'
-            . '<a href="' . $escapedUrl . '" class="kg-cta-button kg-style-accent" style="background-color: var(--ghost-accent-color, #7c55ec); color: #fff;">' . $buttonText . '</a>'
-            . '</div></div></div>';
+        return [
+            'text' => $this->html($text),
+            'buttonText' => $this->html($buttonText !== '' ? $buttonText : 'Learn more'),
+            'buttonUrl' => $buttonUrl,
+            'background' => in_array($background, self::CTA_BACKGROUND_PRESETS, true) ? $background : 'purple',
+        ];
     }
 
     /**
-     * Render a checklist block as a ul of items with a data-checked attribute.
-     *
      * @param array $data Expecting ['items' => [['text' => string, 'checked' => bool], ...]]
-     * @return string HTML unordered list or empty string
+     * @return array{items: list<array{text: Markup, checked: bool}>}|null
      */
-    private function renderChecklist(array $data): string
+    private function checklistVars(array $data): ?array
     {
         $items = $data['items'] ?? [];
-        if (!is_array($items) || $items === []) {
-            return '';
+        if (!is_array($items)) {
+            return null;
         }
 
-        $lines = [];
+        $checklist = [];
         foreach ($items as $item) {
-            $value = $this->sanitizeText($item['text'] ?? '');
-            if ($value === '') {
+            if (!is_array($item)) {
                 continue;
             }
-            $checked = !empty($item['checked']);
-            $classes = ['editorjs-checklist-item'];
-            if ($checked) {
-                $classes[] = 'editorjs-checklist-item--checked';
+
+            $text = $this->sanitizeText((string) ($item['text'] ?? ''));
+            if ($text !== '') {
+                $checklist[] = ['text' => $this->html($text), 'checked' => !empty($item['checked'])];
             }
-            $lines[] = sprintf('<li class="%s" data-checked="%s">%s</li>', implode(' ', $classes), $checked ? 'true' : 'false', $value);
         }
 
-        return empty($lines) ? '' : sprintf('<ul class="editorjs-checklist">%s</ul>', implode('', $lines));
+        return $checklist === [] ? null : ['items' => $checklist];
     }
 
     /**
-     * Render a code block inside a <pre><code> and escape its contents.
-     *
      * @param array $data Expecting ['code' => string]
-     * @return string HTML pre/code block or empty string
+     * @return array{code: string}|null The raw code; the template escapes it
      */
-    private function renderCode(array $data): string
+    private function codeVars(array $data): ?array
     {
         $code = $data['code'] ?? '';
-        if (!is_string($code) || $code === '') {
-            return '';
-        }
 
-        $escaped = htmlspecialchars($code, ENT_QUOTES, 'UTF-8');
-        return sprintf('<pre><code>%s</code></pre>', $escaped);
+        return is_string($code) && $code !== '' ? ['code' => $code] : null;
+    }
+
+    /**
+     * Sanitized text as plain text (tags removed, entities decoded), for attributes like
+     * an image's alt, which the template escapes.
+     */
+    private function plainText(string $sanitized): string
+    {
+        return html_entity_decode(strip_tags($sanitized), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     /**

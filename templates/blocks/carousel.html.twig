@@ -1,0 +1,18 @@
+{#-
+ # Carousel block: sliding images with optional captions, arrows, dots and autoplay.
+ # www/assets/js/carousel-frontend.js reads the data- attributes.
+ #
+ # slides         array  [{url: string, alt: string, caption: Markup}], the images with a valid URL
+ # autoplay       bool
+ # autoplaySpeed  int    milliseconds, at least 1000
+ # showArrows     bool
+ # showDots       bool
+ # block          array  the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<div class="editorjs-carousel" data-autoplay="{{ autoplay ? 'true' : 'false' }}" data-autoplay-speed="{{ autoplaySpeed }}" data-arrows="{{ showArrows ? 'true' : 'false' }}" data-dots="{{ showDots ? 'true' : 'false' }}">
+{%- for slide in slides -%}
+    <figure class="editorjs-carousel__slide"><img src="{{ slide.url }}" alt="{{ slide.alt }}" loading="lazy" />
+    {%- if slide.caption is not empty %}<figcaption>{{ slide.caption }}</figcaption>{% endif -%}
+    </figure>
+{%- endfor -%}
+</div>

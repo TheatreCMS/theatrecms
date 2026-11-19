@@ -72,7 +72,7 @@ It deliberately follows WordPress's core/plugin/theme architecture (a theme's `f
 ### Templates
 
 - Twig templates live under `templates/` (`templates/admin` for the admin UI, shared `templates/layouts`), rendered via `slim/twig-view`. Full pages and HTMX partials both go through Twig.
-- `editorjs_to_html` is a custom Twig filter (`src/Text/EditorJsHtmlConverter.php`) that converts stored EditorJS block JSON (used for rich-text fields like production/page descriptions and person biographies) into sanitized HTML — pipe EditorJS-backed fields through it in templates rather than rendering raw JSON.
+- `editorjs_to_html` is a custom Twig filter (`src/Text/EditorJsHtmlConverter.php`) that converts stored EditorJS block JSON (used for rich-text fields like production/page descriptions and person biographies) into sanitized HTML — pipe EditorJS-backed fields through it in templates rather than rendering raw JSON. Each block's markup is a template, `templates/blocks/<type>.html.twig`, that themes override; the converter sanitizes what the templates receive (see `documentation/Theme/blocks.md`).
 
 ### Tests
 

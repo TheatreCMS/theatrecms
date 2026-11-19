@@ -1,0 +1,22 @@
+{#-
+ # Image gallery block.
+ #
+ # items    array   [{url: string, alt: string, caption: Markup}], the images with a valid URL
+ # layout   string  'grid' or 'list'
+ # caption  Markup  the gallery's caption, empty when there is none
+ # block    array   the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+{%- set gallery -%}
+    <div class="editorjs-gallery" data-layout="{{ layout }}">
+    {%- for item in items -%}
+        <figure class="editorjs-gallery__item"><img src="{{ item.url }}" alt="{{ item.alt }}" loading="lazy" />
+        {%- if item.caption is not empty %}<figcaption>{{ item.caption }}</figcaption>{% endif -%}
+        </figure>
+    {%- endfor -%}
+    </div>
+{%- endset -%}
+{%- if caption is not empty -%}
+    <figure class="editorjs-gallery-wrap">{{ gallery }}<figcaption>{{ caption }}</figcaption></figure>
+{%- else -%}
+    {{ gallery }}
+{%- endif -%}

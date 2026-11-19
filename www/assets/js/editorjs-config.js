@@ -16,6 +16,17 @@ const createImageTool = (imageEndpoints) => ({
     },
 });
 
+// Plugins and themes change an editor's tools by adding functions to
+// window.THEATRECMS_EDITORJS_TOOL_FILTERS, from a classic script printed through the
+// theatrecms/admin_head filter (it runs before this module). Each is called as
+// filter(tools, { scope, holder }) and returns the tools object (or changes it in place):
+// once with scope 'column', the tools inside every column of a columns block, and once
+// with scope 'editor', the editor's own tools. To replace a block's tool everywhere, change
+// it in both, e.g. `if (tools.quote) tools.quote = { ...tools.quote, class: MyQuote };`.
+// See documentation/Theme/hooks.md.
+const applyToolFilters = (tools, context) => (window.THEATRECMS_EDITORJS_TOOL_FILTERS || [])
+    .reduce((filtered, filter) => filter(filtered, context) ?? filtered, tools);
+
 export function buildEditorJsConfig({ holder, data, placeholder, imageEndpoints } = {}) {
     if (!holder) {
         throw new Error('EditorJS config requires a holder ID.');
@@ -45,9 +56,8 @@ export function buildEditorJsConfig({ holder, data, placeholder, imageEndpoints 
             inlineToolbar: true,
         },
         quote: {
-            class: QuoteColorScheme,
+            class: Quote,
             inlineToolbar: true,
-            config: colorPaletteConfig,
         },
         underline: {
             class: Underline,
@@ -62,7 +72,9 @@ export function buildEditorJsConfig({ holder, data, placeholder, imageEndpoints 
         },
     };
 
-    const tools = {
+    const columnTools = applyToolFilters({ ...textTools }, { scope: 'column', holder });
+
+    const tools = applyToolFilters({
         ...textTools,
         columns: {
             class: editorjsColumns,
@@ -71,7 +83,7 @@ export function buildEditorJsConfig({ holder, data, placeholder, imageEndpoints 
                 // inline tool named in an inlineToolbar (paragraphConfig's INLINE_TOOLBAR_ITEMS)
                 // must be among them: a missing one makes the column's save() fail, and the
                 // column is stored as null with its content lost.
-                tools: textTools,
+                tools: columnTools,
                 EditorJsLibrary: EditorJS //ref EditorJS - This means only one global thing
             }
         },
@@ -116,7 +128,7 @@ export function buildEditorJsConfig({ holder, data, placeholder, imageEndpoints 
         textVariant: {
             class: TextVariantTune,
         },
-    };
+    }, { scope: 'editor', holder });
 
     // Tell the form holding this editor that its content changed, for the sticky edit
     // header's unsaved-changes tracking (edit-header.js). The editor's content only reaches

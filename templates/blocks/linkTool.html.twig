@@ -1,0 +1,24 @@
+{#-
+ # Link block (@editorjs/link), as a bookmark card in Ghost's kg-bookmark-card markup.
+ #
+ # url          string  the validated link
+ # title        Markup  the page title, or the link's host when it has none
+ # description  Markup  empty when there is none
+ # publisher    Markup  empty when there is none
+ # icon         string  the validated favicon URL, empty when there is none
+ # image        string  the validated thumbnail URL, empty when there is none
+ # block        array   the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<figure class="kg-card kg-bookmark-card"><a class="kg-bookmark-container" href="{{ url }}">
+{#- -#}
+<div class="kg-bookmark-content"><div class="kg-bookmark-title">{{ title }}</div>
+{%- if description is not empty %}<div class="kg-bookmark-description">{{ description }}</div>{% endif -%}
+{%- if publisher is not empty or icon is not empty -%}
+    <div class="kg-bookmark-metadata">
+    {%- if icon is not empty %}<img class="kg-bookmark-icon" src="{{ icon }}" alt="">{% endif -%}
+    {%- if publisher is not empty %}<span class="kg-bookmark-author">{{ publisher }}</span>{% endif -%}
+    </div>
+{%- endif -%}
+</div>
+{%- if image is not empty %}<div class="kg-bookmark-thumbnail"><img src="{{ image }}" alt="" loading="lazy"></div>{% endif -%}
+</a></figure>

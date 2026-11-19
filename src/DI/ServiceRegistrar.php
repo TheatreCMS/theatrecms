@@ -16,6 +16,7 @@ use Slim\Csrf\Guard;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Views\Twig;
 use Slim\Views\TwigMiddleware;
+use Twig\Environment;
 use TheatreCMS\Admin\AdminMenuRegistry;
 use TheatreCMS\Auth\AuthorizationService;
 use TheatreCMS\Console\ConsoleApplicationFactory;
@@ -256,7 +257,11 @@ class ServiceRegistrar
         });
 
         $container->set(EditorJsHtmlConverter::class, static function (ContainerInterface $c): EditorJsHtmlConverter {
-            return new EditorJsHtmlConverter($c->get(ThemeManager::class));
+            // Twig is fetched lazily: its own factory below depends on this converter.
+            return new EditorJsHtmlConverter(
+                $c->get(ThemeManager::class),
+                static fn(): Environment => $c->get(Twig::class)->getEnvironment(),
+            );
         });
 
         $container->set(ContentResolver::class, static function (ContainerInterface $c): ContentResolver {
