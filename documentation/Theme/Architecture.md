@@ -37,3 +37,6 @@ file (a CDN URL, say) comes back unchanged. The admin layout's import map
 (`asset_import_map()`) versions core's ES modules in `/assets/js/` the same way, so
 `import ... from '/assets/js/editorjs-config.js'` needs no `asset()` call. See
 `src/Twig/AssetExtension.php`.
+
+See `template-hierarchy.md` for which template a frontend page renders, and how a theme
+overrides one season, one content type or every page.
