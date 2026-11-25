@@ -13,7 +13,7 @@ Every candidate name is resolved through Twig's filesystem loader, which searche
 
 1. **The active theme**: `www/themes/<active>/templates/`. `ThemeManager::configureTwig()`
    prepends it, so a theme file always wins. The active theme is `themes.active` in
-   `app/config.yaml` (default `default`).
+   `config.yaml` (default `default`).
 2. **Core**: `templates/`. Core holds the layouts (`layouts/base.html.twig`), shared partials
    and the block templates. It doesn't provide `index.html.twig`, `single.html.twig` and the
    other page templates; the theme has to.
@@ -81,7 +81,7 @@ theme directories are plural (`seasons/`). It comes from `ContentTypeDefinition:
 | Page | `page` | `pages` |
 | A custom type | its key | its `urlPrefix` |
 
-If a site renames a type's URL prefix in `app/config.yaml` (`content_types`), its template
+If a site renames a type's URL prefix in `config.yaml` (`content_types`), its template
 directory moves with it.
 
 A type with an empty URL prefix (core's `page`, served at the site root) uses its label, slugified

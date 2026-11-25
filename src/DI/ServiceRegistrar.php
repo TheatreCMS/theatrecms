@@ -152,7 +152,7 @@ class ServiceRegistrar
     public static function registerSharedServices(Container $container): void
     {
         $container->set(SiteSettings::class, static function (): SiteSettings {
-            return new SiteSettings(APP_ROOT . '/app/config.yaml');
+            return new SiteSettings(APP_ROOT . '/config.yaml');
         });
 
         $container->set(HookManager::class, static fn(): HookManager => new HookManager());
