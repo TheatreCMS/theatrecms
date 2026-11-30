@@ -128,6 +128,11 @@ class PersonController extends BaseController implements PublicContentController
             'heroText'    => null,
         ]);
 
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
+        }
+
         $person = $this->repository->create($data);
         $this->applyFeaturedImage($person, $data['featuredImageId']);
         $this->applyHeroImageIfSupported($request, $person->getId(), $data['heroImageId']);
@@ -216,6 +221,11 @@ class PersonController extends BaseController implements PublicContentController
                 ]);
             }
             return $response->withStatus(404);
+        }
+
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
         }
 
         $person->setFirstName($data['firstName'])

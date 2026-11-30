@@ -165,6 +165,11 @@ class ProductionController extends BaseController implements PublicContentContro
             'heroText'    => null,
         ]);
 
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
+        }
+
         $production = $this->repository->create($data);
         $this->applyFeaturedImage($production, $data['featuredImageId']);
         $this->applyHeroImageIfSupported($request, $production->getId(), $data['heroImageId']);
@@ -279,6 +284,11 @@ class ProductionController extends BaseController implements PublicContentContro
                 ]);
             }
             return $response->withStatus(400);
+        }
+
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
         }
 
         $this->repository->moveToSeason($item, $season);

@@ -135,6 +135,11 @@ class VenueController extends BaseController implements PublicContentController,
             return $this->missingFieldsResponse($request, $response, $missing);
         }
 
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
+        }
+
         $venue = $this->repository->create($data);
         $this->applyFeaturedImage($venue, $data['featuredImageId']);
         $this->applyHeroImageIfSupported($request, $venue->getId(), $data['heroImageId']);
@@ -245,6 +250,11 @@ class VenueController extends BaseController implements PublicContentController,
         $missing = $this->missingRequiredFields($data);
         if ($missing !== []) {
             return $this->missingFieldsResponse($request, $response, $missing);
+        }
+
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
         }
 
         $venue->setName($data['name'])

@@ -9,6 +9,7 @@ use Slim\Psr7\Response;
 use TheatreCMS\ContentType\ContentTypeDefinition;
 use TheatreCMS\Controllers\PageController;
 use TheatreCMS\Enums\ContentStatus;
+use TheatreCMS\Models\Media;
 use TheatreCMS\Models\Page;
 use TheatreCMS\Repositories\ContentMetaRepository;
 use TheatreCMS\Repositories\PageRepository;
@@ -230,6 +231,43 @@ class PageControllerTest extends TestCase
         ], htmx: true), new Response());
         $this->assertNull($meta->get('page', $page->getId(), 'hero_image_id'));
         $this->assertNull($meta->get('page', $page->getId(), 'hero_text'));
+    }
+
+    public function testStoreRejectsNonImageHeroMediaWithoutCreatingAPage(): void
+    {
+        $pdf = $this->createTestMedia($this->em, Media::TYPE_PDF);
+        $body = ['title' => 'About', 'content' => 'body', 'heroImageId' => (string) $pdf->getId()];
+
+        $result = $this->controller()->store($this->request('POST', $body), new Response());
+        $this->assertSame(400, $result->getStatusCode());
+        $this->assertSame('Hero media must be an image.', (string) $result->getBody());
+
+        $this->controller()->store($this->request('POST', $body, htmx: true), new Response());
+        $this->assertSame('error', $this->rendered['data']['type']);
+        $this->assertSame('Hero media must be an image.', $this->rendered['data']['message']);
+
+        $this->assertNull($this->pages->fetchBySlug('about'));
+    }
+
+    public function testUpdateRejectsNonImageHeroMediaWithoutSaving(): void
+    {
+        $page = $this->page('About');
+        $pdf = $this->createTestMedia($this->em, Media::TYPE_PDF);
+        $body = [
+            'pageId' => (string) $page->getId(),
+            'title' => 'Renamed',
+            'content' => 'new body',
+            'heroImageId' => (string) $pdf->getId(),
+        ];
+
+        $result = $this->controller()->update($this->request('POST', $body), new Response());
+        $this->assertSame(400, $result->getStatusCode());
+
+        $this->controller()->update($this->request('POST', $body, htmx: true), new Response());
+        $this->assertSame('Hero media must be an image.', $this->rendered['data']['message']);
+
+        $this->em->clear();
+        $this->assertSame('About', $this->pages->fetch($page->getId())->getTitle());
     }
 
     public function testHeroImageIsIgnoredWhenPagesDoNotSupportIt(): void

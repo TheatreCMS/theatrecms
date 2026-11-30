@@ -69,6 +69,37 @@ trait HandlesContentImages
         }
     }
 
+    /**
+     * An error response when the submitted hero media exists but isn't an image, or null
+     * when it's fine (or the type doesn't support hero images). Call it before writing
+     * anything, so a bad pick doesn't leave a half-saved or newly created item behind.
+     * A missing or unknown ID is fine: applyHeroImage() treats it as clearing the hero image.
+     */
+    protected function invalidHeroImageResponse(Request $request, Response $response, mixed $heroImageId): ?Response
+    {
+        if (!$this->supportsHeroImage($request) || empty($heroImageId)) {
+            return null;
+        }
+
+        $media = $this->entityManager->getRepository(Media::class)->find((int) $heroImageId);
+
+        if (!$media instanceof Media || $media->isImage()) {
+            return null;
+        }
+
+        $message = 'Hero media must be an image.';
+
+        if ($request->getHeaderLine('HX-Request')) {
+            return $this->twig->render($response, 'admin/partials/_alert.html.twig', [
+                'type'    => 'error',
+                'message' => $message,
+            ]);
+        }
+
+        $response->getBody()->write($message);
+        return $response->withStatus(400);
+    }
+
     protected function applyHeroImage(int $entityId, mixed $heroImageId): void
     {
         if (empty($heroImageId)) {

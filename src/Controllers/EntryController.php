@@ -132,6 +132,13 @@ class EntryController extends BaseController implements PublicContentController
             return $this->errorResponse($request, $response, 400, 'create');
         }
 
+        if ($this->definition->supports('hero_image')) {
+            $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId'] ?? null);
+            if ($heroError !== null) {
+                return $heroError;
+            }
+        }
+
         try {
             $entry = $this->repository->create([
                 'title'   => $data['title'] ?? null,
@@ -195,6 +202,13 @@ class EntryController extends BaseController implements PublicContentController
 
         if (empty($data['title']) || $status === null) {
             return $this->errorResponse($request, $response, 400, 'save');
+        }
+
+        if ($this->definition->supports('hero_image')) {
+            $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+            if ($heroError !== null) {
+                return $heroError;
+            }
         }
 
         try {

@@ -7,6 +7,7 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Response;
 use TheatreCMS\Controllers\VenueController;
+use TheatreCMS\Models\Media;
 use TheatreCMS\Models\Venue;
 use TheatreCMS\Repositories\ContentMetaRepository;
 use TheatreCMS\Repositories\VenueRepository;
@@ -83,6 +84,31 @@ class VenueControllerTest extends TestCase
 
         $result = $this->controller()->store($this->request('POST', ['name' => 'Studio'] + self::ADDRESS), new Response());
         $this->assertStringStartsWith('/admin/venues/edit/', $result->getHeaderLine('Location'));
+    }
+
+    public function testNonImageHeroMediaIsRejectedBeforeAnythingIsSaved(): void
+    {
+        $pdf = $this->createTestMedia($this->em, Media::TYPE_PDF);
+
+        $this->controller()->store(
+            $this->request('POST', ['name' => 'Main Stage', 'heroImageId' => (string) $pdf->getId()] + self::ADDRESS, htmx: true),
+            new Response()
+        );
+        $this->assertSame('Hero media must be an image.', $this->rendered['data']['message']);
+        $this->assertNull($this->venues->fetchBySlug('main-stage'));
+
+        $venue = $this->venue('Studio');
+        $result = $this->controller()->update(
+            $this->request('POST', [
+                'venueId' => (string) $venue->getId(),
+                'name' => 'Renamed',
+                'heroImageId' => (string) $pdf->getId(),
+            ] + self::ADDRESS),
+            new Response()
+        );
+        $this->assertSame(400, $result->getStatusCode());
+        $this->em->clear();
+        $this->assertSame('Studio', $this->venues->fetch($venue->getId())->getName());
     }
 
     public function testQuickStore(): void

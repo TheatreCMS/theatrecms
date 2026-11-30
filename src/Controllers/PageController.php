@@ -131,6 +131,11 @@ class PageController extends BaseController implements PublicContentController
             return $response->withStatus(400);
         }
 
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId'] ?? null);
+        if ($heroError !== null) {
+            return $heroError;
+        }
+
         try {
             $page = $this->repository->create([
                 'title'   => $data['title'] ?? null,
@@ -208,6 +213,11 @@ class PageController extends BaseController implements PublicContentController
                 ]);
             }
             return $response->withStatus(400);
+        }
+
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
         }
 
         try {

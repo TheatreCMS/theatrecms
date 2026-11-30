@@ -171,6 +171,11 @@ class SeasonController extends BaseController implements PublicContentController
             return $response->withStatus(400);
         }
 
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId'] ?? null);
+        if ($heroError !== null) {
+            return $heroError;
+        }
+
         $season = $this->repository->create($data);
         $this->applyFeaturedImage($season, $data['featuredImageId'] ?? null);
         $this->applyHeroImageIfSupported($request, $season->getId(), $data['heroImageId'] ?? null);
@@ -212,6 +217,11 @@ class SeasonController extends BaseController implements PublicContentController
                 ]);
             }
             return $response->withStatus(400);
+        }
+
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
         }
 
         try {
