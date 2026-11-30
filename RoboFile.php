@@ -8,6 +8,8 @@
 
 use Robo\Result;
 use Robo\Tasks;
+use Symfony\Component\Process\Process;
+use TheatreCMS\Release\SemVer;
 
 class RoboFile extends Tasks
 {
@@ -54,6 +56,17 @@ class RoboFile extends Tasks
         string $version = 'patch',
         array $opts = ['dry-run' => false, 'draft' => false, 'no-checks' => false, 'no-edit' => false]
     ): int {
+        try {
+            return $this->runRelease($version, $opts);
+        } catch (RuntimeException $e) {
+            // A git command failed (see git()); never treat that as a passing check.
+            $this->io()->error($e->getMessage() . "\nNothing was tagged.");
+            return 1;
+        }
+    }
+
+    private function runRelease(string $version, array $opts): int
+    {
         $dryRun = (bool) $opts['dry-run'];
 
         $this->io()->section('Preflight');
@@ -66,7 +79,7 @@ class RoboFile extends Tasks
         }
 
         $previous = $this->latestTag();
-        $tag = 'v' . $this->nextVersion($previous === null ? null : ltrim($previous, 'v'), $version);
+        $tag = 'v' . $this->nextVersion($previous === null ? null : SemVer::parse(ltrim($previous, 'v')), $version);
 
         if ($this->tagExists($tag)) {
             $this->io()->error("Tag $tag already exists locally or on " . self::REMOTE . '.');
@@ -103,7 +116,7 @@ class RoboFile extends Tasks
         $this->io()->section("Release $tag");
         $this->io()->definitionList(
             ['Previous tag' => $previous ?? '(none)'],
-            ['Commit' => $this->git('rev-parse --short HEAD')],
+            ['Commit' => $this->git(['rev-parse', '--short', 'HEAD'])],
             ['Type' => ($opts['draft'] ? 'draft ' : '') . ($prerelease ? 'prerelease' : 'release')],
         );
         $this->io()->text($notes);
@@ -161,18 +174,19 @@ class RoboFile extends Tasks
     {
         $problems = [];
 
-        if ($this->git('status --porcelain') !== '') {
+        if ($this->git(['status', '--porcelain']) !== '') {
             $problems[] = 'Working tree has uncommitted changes.';
         }
 
-        $branch = $this->git('rev-parse --abbrev-ref HEAD');
+        $branch = $this->git(['rev-parse', '--abbrev-ref', 'HEAD']);
         if ($branch !== self::MAIN_BRANCH) {
             $problems[] = sprintf('On "%s"; releases are cut from %s.', $branch, self::MAIN_BRANCH);
         }
 
-        $this->git(sprintf('fetch --quiet --tags %s %s', self::REMOTE, self::MAIN_BRANCH));
+        // Throws if the fetch fails, so a stale remote-tracking ref can't pass the check below.
+        $this->git(['fetch', '--quiet', '--tags', self::REMOTE, self::MAIN_BRANCH]);
         $remoteRef = self::REMOTE . '/' . self::MAIN_BRANCH;
-        if ($this->git('rev-parse HEAD') !== $this->git('rev-parse ' . $remoteRef)) {
+        if ($this->git(['rev-parse', 'HEAD']) !== $this->git(['rev-parse', $remoteRef])) {
             $problems[] = "HEAD is not the same commit as $remoteRef; push or pull first.";
         }
 
@@ -184,31 +198,40 @@ class RoboFile extends Tasks
         return $problems;
     }
 
+    /**
+     * The highest v* tag by semver precedence. Git's own version sort can rank
+     * v0.2.0-alpha.1 above v0.2.0, depending on versionsort.suffix.
+     */
     private function latestTag(): ?string
     {
-        $tags = array_filter(explode("\n", $this->git("tag --list 'v*' --sort=-v:refname")));
-        foreach ($tags as $tag) {
-            if ($this->parseVersion(ltrim($tag, 'v')) !== null) {
-                return $tag;
+        $latestTag = null;
+        $latest = null;
+        foreach (array_filter(explode("\n", $this->git(['tag', '--list', 'v*']))) as $tag) {
+            $version = SemVer::parse(ltrim($tag, 'v'));
+            if ($version !== null && ($latest === null || SemVer::compare($version, $latest) > 0)) {
+                $latestTag = $tag;
+                $latest = $version;
             }
         }
-        return null;
+        return $latestTag;
     }
 
     private function tagExists(string $tag): bool
     {
-        if ($this->git('tag --list ' . escapeshellarg($tag)) !== '') {
+        if ($this->git(['tag', '--list', $tag]) !== '') {
             return true;
         }
-        return $this->git(sprintf('ls-remote --tags %s %s', self::REMOTE, escapeshellarg('refs/tags/' . $tag))) !== '';
+        // --exit-code makes ls-remote exit 2 when nothing matches; any other failure throws.
+        $this->git(['ls-remote', '--exit-code', '--tags', self::REMOTE, 'refs/tags/' . $tag], [0, 2], $exitCode);
+        return $exitCode === 0;
     }
 
-    private function nextVersion(?string $previous, string $requested): string
+    private function nextVersion(?SemVer $previous, string $requested): string
     {
         $requested = ltrim(trim($requested), 'v');
 
         if (!in_array($requested, ['major', 'minor', 'patch', 'pre'], true)) {
-            if ($this->parseVersion($requested) === null) {
+            if (SemVer::parse($requested) === null) {
                 throw new InvalidArgumentException("\"$requested\" is not a semver version or major|minor|patch|pre.");
             }
             return $requested;
@@ -218,30 +241,21 @@ class RoboFile extends Tasks
             return '0.1.0';
         }
 
-        [$major, $minor, $patch, $preLabel, $preNumber] = $this->parseVersion($previous);
+        $major = $previous->major;
+        $minor = $previous->minor;
+        $patch = $previous->patch;
 
         return match ($requested) {
             'major' => ($major + 1) . '.0.0',
             'minor' => "$major." . ($minor + 1) . '.0',
-            'patch' => $preLabel !== null ? "$major.$minor.$patch" : "$major.$minor." . ($patch + 1),
-            'pre' => $preLabel !== null
-                ? "$major.$minor.$patch-$preLabel." . ($preNumber + 1)
+            'patch' => $previous->isPrerelease() ? "$major.$minor.$patch" : "$major.$minor." . ($patch + 1),
+            'pre' => $previous->isPrerelease()
+                ? "$major.$minor.$patch-$previous->preLabel." . ($previous->preNumber + 1)
                 : throw new InvalidArgumentException(
                     "$previous is not a prerelease; pass an explicit version such as $major."
                     . ($minor + 1) . '.0-alpha.1.'
                 ),
         };
-    }
-
-    /**
-     * @return array{int, int, int, ?string, int}|null
-     */
-    private function parseVersion(string $version): ?array
-    {
-        if (!preg_match('/^(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.(\d+))?$/', $version, $m)) {
-            return null;
-        }
-        return [(int) $m[1], (int) $m[2], (int) $m[3], ($m[4] ?? '') !== '' ? $m[4] : null, (int) ($m[5] ?? 0)];
     }
 
     private function writeReleaseNotes(?string $previous): string
@@ -251,7 +265,7 @@ class RoboFile extends Tasks
         if ($previous === null) {
             $notes = "First alpha release of TheatreCMS.\n";
         } else {
-            $log = $this->git(sprintf("log %s..HEAD --no-merges --format='- %%s'", escapeshellarg($previous)));
+            $log = $this->git(['log', $previous . '..HEAD', '--no-merges', '--format=- %s']);
             $notes = "## Changes\n\n" . ($log !== '' ? $log : '- (no commits since ' . $previous . ')') . "\n";
         }
 
@@ -259,9 +273,29 @@ class RoboFile extends Tasks
         return $file;
     }
 
-    private function git(string $args): string
+    /**
+     * Runs git and returns its trimmed output. Exiting with a code outside $allowedExitCodes
+     * throws, with git's error output, so a failed command can't pass for an empty result.
+     *
+     * @param string[] $args
+     * @param int[] $allowedExitCodes
+     */
+    private function git(array $args, array $allowedExitCodes = [0], ?int &$exitCode = null): string
     {
-        exec('git ' . $args . ' 2>/dev/null', $output);
-        return trim(implode("\n", $output));
+        $process = new Process(['git', ...$args]);
+        $process->setTimeout(null);
+        $process->run();
+        $exitCode = $process->getExitCode();
+
+        if (!in_array($exitCode, $allowedExitCodes, true)) {
+            throw new RuntimeException(sprintf(
+                'git %s failed (exit %d): %s',
+                implode(' ', $args),
+                $exitCode,
+                trim($process->getErrorOutput()) ?: '(no error output)'
+            ));
+        }
+
+        return trim($process->getOutput());
     }
 }
