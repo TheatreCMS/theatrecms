@@ -15,6 +15,10 @@
 // with `data-edit-ignore`. A client-side save failure that never reaches the server is
 // reported with `edit-form:error`.
 //
+// A successful save marks clean only what was submitted: the snapshot and the count of
+// `edit-form:dirty` events are recorded when the request starts, so edits made while it is
+// in flight stay unsaved.
+//
 // The project pins htmx 1.9.2 (no hx-on::<event> shorthand), so htmx events are handled
 // with real listeners here.
 
@@ -63,6 +67,10 @@ function initEditHeader(header) {
 
     let baseline = snapshot(form);
     let externalDirty = false;
+    // Counts edit-form:dirty events, so a save can tell whether a widget changed after it began.
+    let externalRevision = 0;
+    let submittedSnapshot = null;
+    let submittedRevision = 0;
     let saving = false;
     let leaving = false;
     let statusTimer = null;
@@ -103,11 +111,6 @@ function initEditHeader(header) {
         }
     }
 
-    const markClean = () => {
-        baseline = snapshot(form);
-        externalDirty = false;
-    };
-
     form.addEventListener('input', render);
     form.addEventListener('change', render);
 
@@ -136,6 +139,7 @@ function initEditHeader(header) {
     }).observe(form, { childList: true, subtree: true });
     form.addEventListener('edit-form:dirty', () => {
         externalDirty = true;
+        externalRevision++;
         render();
     });
 
@@ -148,6 +152,8 @@ function initEditHeader(header) {
             return;
         }
         saving = true;
+        submittedSnapshot = snapshot(form);
+        submittedRevision = externalRevision;
         disabledBeforeSave = saveButton.disabled;
         saveButton.disabled = true;
         saveButton.setAttribute('aria-busy', 'true');
@@ -171,9 +177,13 @@ function initEditHeader(header) {
         saveButton.removeAttribute('aria-busy');
 
         if (event.detail.successful && alertTypeIn(event.detail.target) === 'success') {
-            markClean();
+            // Clean up to what was submitted; anything edited since stays unsaved.
+            baseline = submittedSnapshot ?? snapshot(form);
+            externalDirty = externalRevision !== submittedRevision;
             render();
-            setStatus('Saved', 'ok', SAVED_MESSAGE_MS);
+            if (!isDirty()) {
+                setStatus('Saved', 'ok', SAVED_MESSAGE_MS);
+            }
             return;
         }
 
