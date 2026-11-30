@@ -55,7 +55,7 @@
             </div>
 
             <div class="md:col-span-2">
-                {% if supportsHeroImage|default(true) %}
+                {% if (supportsHeroImage ?? true) %}
                 {% include 'admin/partials/_featured_image_field.html.twig' with {
                     entityType: 'season', entityId: season.id|default(null), field: 'hero', label: 'Hero Image',
                     deleteUrl: '/admin/seasons/' ~ season.id ~ '/hero-image',

@@ -73,7 +73,7 @@
                 entityType: 'venue', entityId: venue.id, featuredImageUrl: venue.featuredImageUrl, featuredImageId: venue.featuredImage.id|default(null)
             } %}
 
-            {% if supportsHeroImage|default(true) %}
+            {% if (supportsHeroImage ?? true) %}
             {% include 'admin/partials/_featured_image_field.html.twig' with {
                 entityType: 'venue', entityId: venue.id, field: 'hero', label: 'Hero Image',
                 deleteUrl: '/admin/venues/' ~ venue.id ~ '/hero-image',

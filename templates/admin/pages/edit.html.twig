@@ -54,7 +54,7 @@
 				</select>
 			</div>
 
-			{% if supportsHeroImage|default(true) %}
+			{% if (supportsHeroImage ?? true) %}
 				{% include 'admin/partials/_featured_image_field.html.twig' with {
 					entityType: 'page', entityId: page.id, field: 'hero', label: 'Hero Image',
 					deleteUrl: '/admin/pages/' ~ page.id ~ '/hero-image',
@@ -139,7 +139,7 @@
 			});
 		});
 	</script>
-	{% if supportsHeroImage|default(true) %}
+	{% if (supportsHeroImage ?? true) %}
 		<script type="module">
 			import { initFeaturedImagePicker } from '/assets/js/featured-image-picker.js';
 			initFeaturedImagePicker();
