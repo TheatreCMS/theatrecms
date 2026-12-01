@@ -23,7 +23,7 @@ class MediaCommandsTest extends TestCase
 
         $this->assertSame(0, $tester->execute([]));
         $this->assertSame(
-            "Created 4 media row(s) from www/uploads/.\nRepointed 2 productions row(s) to their matching image.\n",
+            "Created 4 media row(s) from the uploads directory.\nRepointed 2 productions row(s) to their matching image.\n",
             $tester->getDisplay(true),
         );
     }
@@ -37,7 +37,7 @@ class MediaCommandsTest extends TestCase
         $tester = new CommandTester(new MediaBackfillCommand($service));
         $tester->execute(['--dry-run' => true]);
 
-        $this->assertSame("[dry run] Would create 1 media row(s) from www/uploads/.\n", $tester->getDisplay(true));
+        $this->assertSame("[dry run] Would create 1 media row(s) from the uploads directory.\n", $tester->getDisplay(true));
     }
 
     public function testRegenerateThumbnailsPassesItsOptions(): void

@@ -11,7 +11,7 @@ use TheatreCMS\Services\ImageBackfillService;
 
 #[AsCommand(
     name: 'media:backfill',
-    description: 'Register files in www/uploads/ as media and repoint content at them',
+    description: 'Register files in the uploads directory as media and repoint content at them',
 )]
 class MediaBackfillCommand extends Command
 {
@@ -33,7 +33,7 @@ class MediaBackfillCommand extends Command
         $repointed = $this->backfill->repointAll($dryRun);
 
         $output->writeln(sprintf(
-            '%s %d media row(s) from www/uploads/.',
+            '%s %d media row(s) from the uploads directory.',
             $dryRun ? '[dry run] Would create' : 'Created',
             $created,
         ));

@@ -112,6 +112,27 @@ class SponsorControllerTest extends TestCase
         $this->assertSame('/uploads/logo.png', $sponsor->getLogoUrl());
     }
 
+    public function testUpdateReportsAnSvgLogoThatCannotBeStored(): void
+    {
+        $sponsor = $this->sponsors->create(['name' => 'Acme', 'logoUrl' => '/uploads/old.png']);
+        $this->uploads->method('store')->willThrowException(new \InvalidArgumentException('Not a valid SVG.'));
+
+        $request = $this->request('POST', [
+            'sponsorId' => (string) $sponsor->getId(),
+            'name' => 'Acme Corp',
+            'logoUrl' => '/uploads/old.png',
+        ], htmx: true)->withUploadedFiles([
+            'logoImage' => $this->upload('logo.svg', 'image/svg+xml', UPLOAD_ERR_OK),
+        ]);
+
+        $this->controller()->update($request, new Response());
+
+        $this->assertSame('admin/partials/_alert.html.twig', $this->rendered['template']);
+        $this->assertSame('error', $this->rendered['data']['type']);
+        $this->assertSame('Acme', $sponsor->getName());
+        $this->assertSame('/uploads/old.png', $sponsor->getLogoUrl());
+    }
+
     public function testUpdateIgnoresNonImageAndFailedUploads(): void
     {
         $sponsor = $this->sponsors->create(['name' => 'Acme', 'logoUrl' => '/uploads/old.png']);

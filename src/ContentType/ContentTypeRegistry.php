@@ -19,7 +19,7 @@ use TheatreCMS\Routing\UrlPrefixRegistry;
  * `register_content_type()` (`app/content-types.php`).
  *
  * A site can override any registered type's prefix, labels or archive flag via the
- * `content_types` key in `app/config.yaml`; the override is applied when the type registers,
+ * `content_types` key in `config.yaml`; the override is applied when the type registers,
  * whoever registers it. For example, a
  * theatre that calls its season listing "Shows" can serve it under `/shows` with "Shows"
  * as the label everywhere (URLs, menu links, permalinks and page `<title>`s), without any

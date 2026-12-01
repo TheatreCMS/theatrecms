@@ -19,7 +19,9 @@ use TheatreCMS\Text\EditorJsHtmlConverter;
 use TheatreCMS\Theme\ThemeManager;
 
 $themeManager = new ThemeManager(__DIR__ . '/../www/themes', 'default');
-$converter = new EditorJsHtmlConverter($themeManager);
+// The app's converter (from the container) renders with the app's Twig environment, so the
+// active theme's block templates apply. Without one it uses core's templates only.
+$converter = new EditorJsHtmlConverter($themeManager, fn() => $twig->getEnvironment());
 
 // Accepts a JSON string (Editor.js output) or decoded array
 $html = $converter->toHtml($editorJsJsonString);
@@ -30,13 +32,18 @@ $html = $converter->toHtml($blocks);
 ```
 
 The required `ThemeManager` supplies the active theme's validated color palette
-for quote and callout blocks.
+for callout blocks.
 
 Supported block types
 - paragraph: Default fallback block. Rendered as `<p>…</p>`.
 - header: Rendered as `<h1>`–`<h6>` depending on the `level` field.
 - list: Supports ordered and unordered lists; uses `<ol>` or `<ul>` with `<li>` items.
 - quote: Rendered as a `<blockquote>` with optional `<cite>` for the caption.
+
+Each block's markup comes from a Twig template, `templates/blocks/<type>.html.twig`, which
+themes can override; the converter validates and sanitizes the data the templates receive
+(see `documentation/Theme/blocks.md`). Every block's HTML then passes through the
+`theatrecms/render_block` filter (see `documentation/Theme/hooks.md`).
 - image: Renders an image inside a `<figure>` with `<img>` and optional `<figcaption>`.
   - Image URLs are validated; only `http` and `https` schemes are accepted.
   - Additional flags such as `stretched`, `withBorder`, and `withBackground` add CSS classes.

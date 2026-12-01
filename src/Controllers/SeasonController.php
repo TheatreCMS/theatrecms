@@ -171,9 +171,15 @@ class SeasonController extends BaseController implements PublicContentController
             return $response->withStatus(400);
         }
 
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId'] ?? null);
+        if ($heroError !== null) {
+            return $heroError;
+        }
+
         $season = $this->repository->create($data);
         $this->applyFeaturedImage($season, $data['featuredImageId'] ?? null);
         $this->applyHeroImageIfSupported($request, $season->getId(), $data['heroImageId'] ?? null);
+        $this->applyHeroTextIfSupported($request, $season->getId(), $data['heroText'] ?? null);
         $this->syncSponsorships($season, $data['sponsorshipSponsorIds'] ?? []);
         $this->entityManager->flush();
 
@@ -197,6 +203,7 @@ class SeasonController extends BaseController implements PublicContentController
             'overview' => null,
             'featuredImageId' => null,
             'heroImageId' => null,
+            'heroText'    => null,
             'sponsorshipSponsorIds' => [],
         ], $data);
 
@@ -212,6 +219,11 @@ class SeasonController extends BaseController implements PublicContentController
             return $response->withStatus(400);
         }
 
+        $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+        if ($heroError !== null) {
+            return $heroError;
+        }
+
         try {
             $start = new \DateTime($data['startDate']);
             $end   = new \DateTime($data['endDate']);
@@ -224,6 +236,7 @@ class SeasonController extends BaseController implements PublicContentController
             $item->setOverview($data['overview']);
             $this->applyFeaturedImage($item, $data['featuredImageId']);
             $this->applyHeroImageIfSupported($request, $item->getId(), $data['heroImageId']);
+            $this->applyHeroTextIfSupported($request, $item->getId(), $data['heroText']);
             $this->syncSponsorships($item, $data['sponsorshipSponsorIds']);
             $this->repository()->update($item);
 

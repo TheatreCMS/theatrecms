@@ -1,0 +1,12 @@
+{#-
+ # Image block.
+ #
+ # url      string  the validated image URL
+ # alt      string  the caption as plain text
+ # caption  Markup  the caption's sanitized HTML, empty when there is none
+ # classes  array   CSS classes: editorjs-image plus --stretched/--bordered/--background
+ # block    array   the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<figure class="{{ classes|join(' ') }}"><img src="{{ url }}" alt="{{ alt }}" loading="lazy" />
+{%- if caption is not empty %}<figcaption>{{ caption }}</figcaption>{% endif -%}
+</figure>

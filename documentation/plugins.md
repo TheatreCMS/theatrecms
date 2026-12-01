@@ -121,7 +121,7 @@ Content types and taxonomies are registered from code too, in `register()`: see
 
 ## Settings
 
-A plugin's settings live in the git-ignored `app/config.yaml`, under `plugins` and the plugin's
+A plugin's settings live in the git-ignored `config.yaml`, under `plugins` and the plugin's
 package name, so credentials never go in the plugin's repository:
 
 ```yaml

@@ -12,6 +12,7 @@ use TheatreCMS\Models\MediaVariant;
 use TheatreCMS\Models\Season;
 use TheatreCMS\Repositories\MediaRepository;
 use TheatreCMS\Services\ImageBackfillService;
+use TheatreCMS\Services\MediaUploadService;
 
 /**
  * @coversDefaultClass \TheatreCMS\Services\ImageBackfillService
@@ -27,6 +28,7 @@ class ImageBackfillServiceTest extends TestCase
     private EntityManager $em;
     private MediaRepository $mediaRepository;
     private ImageBackfillService $backfillService;
+    private string $publicRoot;
     private string $uploadsDir;
 
     protected function setUp(): void
@@ -54,13 +56,14 @@ class ImageBackfillServiceTest extends TestCase
 
         $this->mediaRepository = new MediaRepository($this->em);
 
-        $this->uploadsDir = __DIR__ . '/.theatrecms-backfill-test-' . uniqid();
-        mkdir($this->uploadsDir);
+        $this->publicRoot = __DIR__ . '/.theatrecms-backfill-test-' . uniqid();
+        $this->uploadsDir = $this->publicRoot . '/uploads';
+        mkdir($this->uploadsDir, 0755, true);
 
         $this->backfillService = new ImageBackfillService(
             $this->em->getConnection(),
             $this->mediaRepository,
-            $this->uploadsDir
+            new MediaUploadService($this->publicRoot)
         );
     }
 
@@ -71,6 +74,9 @@ class ImageBackfillServiceTest extends TestCase
         }
         if (is_dir($this->uploadsDir)) {
             rmdir($this->uploadsDir);
+        }
+        if (is_dir($this->publicRoot)) {
+            rmdir($this->publicRoot);
         }
     }
 
@@ -84,6 +90,33 @@ class ImageBackfillServiceTest extends TestCase
         $this->assertSame(2, $created);
         $this->assertNotNull($this->mediaRepository->findByUrl('/uploads/photo1.jpg'));
         $this->assertNotNull($this->mediaRepository->findByUrl('/uploads/photo2.png'));
+    }
+
+    public function testScanUploadsRecordsImageDimensions(): void
+    {
+        file_put_contents(
+            $this->uploadsDir . '/logo.svg',
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"/>'
+        );
+
+        $this->backfillService->scanUploads();
+
+        $media = $this->mediaRepository->findByUrl('/uploads/logo.svg');
+        $this->assertNotNull($media);
+        $this->assertSame(120, $media->getWidth());
+        $this->assertSame(40, $media->getHeight());
+    }
+
+    public function testScanUploadsRegistersAnEmptySvgWithoutDimensions(): void
+    {
+        touch($this->uploadsDir . '/empty.svg');
+        file_put_contents($this->uploadsDir . '/photo.jpg', 'fake-bytes');
+
+        $this->assertSame(2, $this->backfillService->scanUploads());
+
+        $media = $this->mediaRepository->findByUrl('/uploads/empty.svg');
+        $this->assertNotNull($media);
+        $this->assertNull($media->getWidth());
     }
 
     public function testScanUploadsIsIdempotent(): void
@@ -185,5 +218,16 @@ class ImageBackfillServiceTest extends TestCase
         $counts = $this->backfillService->repointAll();
 
         $this->assertSame(0, $counts['seasons']);
+    }
+
+    public function testRepointAllSkipsTablesWithoutTheLegacyColumn(): void
+    {
+        // The current schema: the migration dropped the column from seasons and
+        // the baseline never created it.
+        $this->em->getConnection()->executeStatement('ALTER TABLE seasons DROP COLUMN featured_image_url');
+
+        $counts = $this->backfillService->repointAll();
+
+        $this->assertSame(['productions' => 0], $counts);
     }
 }

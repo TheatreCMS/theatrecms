@@ -95,7 +95,7 @@ isn't routed; `/productions` stays the archive.
 
 ## Site overrides
 
-A site can change any registered type's settings in `app/config.yaml`, keyed by the type's
+A site can change any registered type's settings in `config.yaml`, keyed by the type's
 singular name. The override accepts the same args as `register_content_type()` and wins over
 them:
 

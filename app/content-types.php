@@ -23,7 +23,7 @@ use TheatreCMS\Routing\RouteRegistry;
  *        "s"; set `label` when that isn't the plural. `urlPrefix` is the path segment its entries
  *        are served under; it defaults to the name with underscores as hyphens and must not be
  *        used by any other content type or taxonomy. A `content_types` override
- *        for the name in `app/config.yaml` wins over these args. Unknown keys raise a notice and
+ *        for the name in `config.yaml` wins over these args. Unknown keys raise a notice and
  *        are ignored.
  * @throws \InvalidArgumentException for an invalid or already registered name, or an invalid or
  *        already used URL prefix

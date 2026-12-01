@@ -204,7 +204,17 @@ class SponsorController extends BaseController implements PublicContentControlle
             'websiteUrl' => null,
         ]);
 
-        $logoUploadUrl = $this->storeLogoUpload($request);
+        try {
+            $logoUploadUrl = $this->storeLogoUpload($request);
+        } catch (\InvalidArgumentException $e) {
+            if ($request->getHeaderLine('HX-Request')) {
+                return $this->twig->render($response, 'admin/partials/_alert.html.twig', [
+                    'type'    => 'error',
+                    'message' => $e->getMessage(),
+                ]);
+            }
+            return $response->withStatus(400);
+        }
         if ($logoUploadUrl !== null) {
             $data['logoUrl'] = $logoUploadUrl;
         }
@@ -236,6 +246,9 @@ class SponsorController extends BaseController implements PublicContentControlle
         return $response->withHeader('Location', '/admin/sponsors');
     }
 
+    /**
+     * @throws \InvalidArgumentException if an SVG logo can't be parsed.
+     */
     private function storeLogoUpload(Request $request): ?string
     {
         $uploadedFiles = $request->getUploadedFiles();

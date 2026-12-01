@@ -1,0 +1,18 @@
+{#-
+ # List block, ordered or unordered, possibly nested.
+ #
+ # tag    string  'ol' or 'ul', also used for nested lists
+ # items  array   [{content: Markup, items: [...same shape]}]; content may be empty when
+ #                the item only holds a nested list
+ # block  array   the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+{%- macro list_items(items, tag) -%}
+    {%- import _self as list -%}
+    {%- for item in items -%}
+        <li>{{ item.content }}
+        {%- if item.items is not empty %}<{{ tag }}>{{ list.list_items(item.items, tag) }}</{{ tag }}>{% endif -%}
+        </li>
+    {%- endfor -%}
+{%- endmacro -%}
+{%- import _self as list -%}
+<{{ tag }}>{{ list.list_items(items, tag) }}</{{ tag }}>

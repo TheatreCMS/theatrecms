@@ -39,6 +39,12 @@ class MediaTypeClassifierTest extends TestCase
         $this->assertSame(Media::TYPE_OTHER, MediaTypeClassifier::classify(null, ''));
     }
 
+    public function testClassifiesSvgAsAnImage(): void
+    {
+        $this->assertSame(Media::TYPE_IMAGE, MediaTypeClassifier::classify('image/svg+xml', 'svg'));
+        $this->assertSame(Media::TYPE_IMAGE, MediaTypeClassifier::classify(null, 'svg'));
+    }
+
     public function testIsSupportedMatchesClassifyResult(): void
     {
         $this->assertTrue(MediaTypeClassifier::isSupported('image/png', 'png'));
