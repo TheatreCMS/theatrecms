@@ -10,6 +10,9 @@ class MediaRepository extends BaseRepository
     protected string $entityClass = Media::class;
 
     /**
+     * Stores the record only; callers that have the file supply its `width` and `height`
+     * (see ImageDimensions), since the repository doesn't know where files live.
+     *
      * @param array<string, mixed> $args
      */
     public function create(array $args): Media
@@ -23,6 +26,8 @@ class MediaRepository extends BaseRepository
             'altText' => null,
             'caption' => null,
             'mediaType' => null,
+            'width' => null,
+            'height' => null,
         ], $args);
 
         if (empty($args['url'])) {
@@ -42,11 +47,8 @@ class MediaRepository extends BaseRepository
             ->setAltText($args['altText'])
             ->setCaption($args['caption']);
 
-        if ($args['mediaType'] === Media::TYPE_IMAGE) {
-            $dimensions = $this->resolveDimensions($args['url']);
-            if ($dimensions !== null) {
-                $media->setWidth($dimensions[0])->setHeight($dimensions[1]);
-            }
+        if ($args['width'] !== null && $args['height'] !== null) {
+            $media->setWidth((int) $args['width'])->setHeight((int) $args['height']);
         }
 
         $this->em->persist($media);
@@ -106,26 +108,5 @@ class MediaRepository extends BaseRepository
             $builder->andWhere(sprintf('%s.mediaType = :mediaType', $alias))
                 ->setParameter('mediaType', $type);
         }
-    }
-
-    /**
-     * @return array{0: int, 1: int}|null [width, height]
-     */
-    private function resolveDimensions(string $url): ?array
-    {
-        if (!str_starts_with($url, '/uploads/') || str_contains($url, '..')) {
-            return null;
-        }
-
-        $root = defined('APP_ROOT') ? APP_ROOT : dirname(__DIR__, 2);
-        $path = rtrim($root, '/\\') . '/www' . $url;
-
-        if (!is_file($path)) {
-            return null;
-        }
-
-        $size = @getimagesize($path);
-
-        return $size !== false ? [$size[0], $size[1]] : null;
     }
 }

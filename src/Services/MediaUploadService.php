@@ -136,15 +136,31 @@ class MediaUploadService
         return $this->publicRoot . '/' . $relative;
     }
 
+    /**
+     * The filesystem directory uploads are stored in (it may not exist yet).
+     */
+    public function uploadsDirectory(): string
+    {
+        return rtrim($this->publicRoot . self::UPLOADS_SUBPATH, '/\\');
+    }
+
+    /**
+     * The public URL of a file stored directly in the uploads directory.
+     */
+    public function urlFor(string $filename): string
+    {
+        return self::UPLOADS_SUBPATH . $filename;
+    }
+
     private function ensureUploadsDirectory(): string
     {
-        $directory = $this->publicRoot . self::UPLOADS_SUBPATH;
+        $directory = $this->uploadsDirectory();
 
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
             throw new \RuntimeException(sprintf('Unable to create upload directory "%s".', $directory));
         }
 
-        return rtrim($directory, '/\\');
+        return $directory;
     }
 
     /**

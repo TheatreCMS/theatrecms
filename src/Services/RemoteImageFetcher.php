@@ -30,6 +30,7 @@ class RemoteImageFetcher
         'image/png'  => 'png',
         'image/gif'  => 'gif',
         'image/webp' => 'webp',
+        Svg::MIME_TYPE => Svg::EXTENSION,
     ];
 
     public function __construct(private readonly ClientInterface $client)
@@ -88,7 +89,7 @@ class RemoteImageFetcher
         $mime = $bytes === '' ? false : (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
         $extension = is_string($mime) ? (self::EXTENSIONS_BY_MIME[$mime] ?? null) : null;
         if ($extension === null) {
-            throw new \InvalidArgumentException('Only JPEG, PNG, GIF, and WebP images are allowed.');
+            throw new \InvalidArgumentException('Only JPEG, PNG, GIF, WebP, and SVG images are allowed.');
         }
 
         return new UploadedFile(

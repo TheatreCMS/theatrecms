@@ -18,7 +18,7 @@ In DDEV, run it inside the web container: `ddev exec bin/theatrecms list`.
 |---|---|
 | `migrate [--dry-run] [--baseline]` | Apply pending database migrations from core and plugins (see [Migrations](#migrations)) |
 | `user:create-admin [--email=] [--username=] [--password=] [--force]` | Create an administrator. Options fall back to `THEATRECMS_ADMIN_EMAIL` / `_USERNAME` / `_PASSWORD`, then to prompts (password entry is hidden). Does nothing once an admin exists, unless `--force` is passed |
-| `media:backfill [--dry-run]` | Register files in `www/uploads/` as media and repoint legacy image URLs at them |
+| `media:backfill [--dry-run]` | Register files in the uploads directory as media and repoint legacy image URLs at them |
 | `media:regenerate-thumbnails [--dry-run] [--force] [--size=<name>]` | Generate missing image-size variants; `--force` regenerates all of them (see `documentation/Theme/image-sizes.md`) |
 | `media:rename-filenames [--dry-run]` | Rename generated media filenames to SEO-friendly slugs |
 | `schedule:run` | Run the scheduled tasks that are due; cron calls it every minute |

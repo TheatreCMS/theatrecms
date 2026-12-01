@@ -18,7 +18,7 @@ use TheatreCMS\Models\Media;
 final class MediaTypeClassifier
 {
     private const EXTENSIONS_BY_TYPE = [
-        Media::TYPE_IMAGE => ['jpg', 'jpeg', 'png', 'gif', 'webp'],
+        Media::TYPE_IMAGE => ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'],
         Media::TYPE_PDF   => ['pdf'],
         Media::TYPE_AUDIO => ['mp3', 'wav', 'ogg', 'm4a'],
         Media::TYPE_VIDEO => ['mp4', 'webm', 'mov'],

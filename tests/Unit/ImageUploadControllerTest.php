@@ -133,6 +133,8 @@ class ImageUploadControllerTest extends TestCase
         $this->assertCount(1, $library);
         $this->assertSame('/uploads/poster.png', $library[0]->getUrl());
         $this->assertSame(strlen($png), $library[0]->getSizeBytes());
+        $this->assertSame(1, $library[0]->getWidth());
+        $this->assertSame(1, $library[0]->getHeight());
 
         $variants = $library[0]->getVariants();
         $this->assertCount(1, $variants);
@@ -157,6 +159,50 @@ class ImageUploadControllerTest extends TestCase
             ['success' => 0, 'error' => ['message' => 'That URL could not be reached.']],
             $this->json($response)
         );
+        $this->assertSame([], glob($this->publicRoot . '/uploads/*'));
+        $this->assertSame([], $this->library());
+    }
+
+    private function uploadSvg(string $markup): ResponseInterface
+    {
+        $file = new UploadedFile(Utils::streamFor($markup), strlen($markup), UPLOAD_ERR_OK, 'Logo.svg', 'image/svg+xml');
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/admin/images/upload')
+            ->withUploadedFiles(['image' => $file]);
+
+        return $this->controller()->upload($request, (new ResponseFactory())->createResponse());
+    }
+
+    public function testUploadStoresASanitizedSvgWithoutImageSizes(): void
+    {
+        $response = $this->uploadSvg(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40" onload="alert(1)">'
+            . '<script>alert(2)</script><rect width="120" height="40" onclick="alert(3)"/></svg>'
+        );
+
+        $this->assertSame(['success' => 1, 'file' => ['url' => '/uploads/logo.svg']], $this->json($response));
+
+        $stored = (string) file_get_contents($this->publicRoot . '/uploads/logo.svg');
+        $this->assertStringContainsString('<rect', $stored);
+        $this->assertStringNotContainsStringIgnoringCase('script', $stored);
+        $this->assertStringNotContainsStringIgnoringCase('onload', $stored);
+        $this->assertStringNotContainsStringIgnoringCase('onclick', $stored);
+
+        [$media] = $this->library();
+        $this->assertSame(Media::TYPE_IMAGE, $media->getMediaType());
+        $this->assertSame('image/svg+xml', $media->getMimeType());
+        $this->assertSame(strlen($stored), $media->getSizeBytes());
+        $this->assertCount(0, $media->getVariants());
+        $this->assertSame(120, $media->getWidth());
+        $this->assertSame(40, $media->getHeight());
+        $this->assertSame([$this->publicRoot . '/uploads/logo.svg'], glob($this->publicRoot . '/uploads/*'));
+    }
+
+    public function testUploadRejectsAnUnparseableSvgWithoutStoringIt(): void
+    {
+        $response = $this->uploadSvg('this is not svg');
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame(0, $this->json($response)['success']);
         $this->assertSame([], glob($this->publicRoot . '/uploads/*'));
         $this->assertSame([], $this->library());
     }

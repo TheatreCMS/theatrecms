@@ -98,9 +98,20 @@ class RemoteImageFetcherTest extends TestCase
     {
         $fetcher = $this->fetcher([new Response(200, ['Content-Type' => 'image/png'], '<html>not an image</html>')]);
 
-        $this->expectExceptionMessage('Only JPEG, PNG, GIF, and WebP images are allowed.');
+        $this->expectException(\InvalidArgumentException::class);
 
         $fetcher->fetch(self::PUBLIC_URL);
+    }
+
+    public function testFetchNamesSvgImagesWithTheSvgExtension(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+        $fetcher = $this->fetcher([new Response(200, ['Content-Type' => 'application/octet-stream'], $svg)]);
+
+        $file = $fetcher->fetch('https://93.184.216.34/images/logo');
+
+        $this->assertSame('logo.svg', $file->getClientFilename());
+        $this->assertSame('image/svg+xml', $file->getClientMediaType());
     }
 
     public function testFetchRejectsDeclaredOversizedBody(): void

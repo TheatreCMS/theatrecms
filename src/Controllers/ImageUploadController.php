@@ -8,6 +8,7 @@ use Psr\Http\Message\UploadedFileInterface;
 use TheatreCMS\Models\Media;
 use TheatreCMS\Services\MediaImporter;
 use TheatreCMS\Services\RemoteImageFetcher;
+use TheatreCMS\Services\Svg;
 
 /**
  * Handles EditorJS-compatible image uploads for the image, gallery and carousel blocks.
@@ -30,7 +31,7 @@ use TheatreCMS\Services\RemoteImageFetcher;
  */
 class ImageUploadController
 {
-    private const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    private const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', Svg::MIME_TYPE];
 
     public function __construct(
         private readonly MediaImporter $mediaImporter,
@@ -49,7 +50,7 @@ class ImageUploadController
 
         $mediaType = $file->getClientMediaType();
         if (!is_string($mediaType) || !in_array($mediaType, self::ALLOWED_MIME_TYPES, true)) {
-            return $this->jsonError($response, 'Only JPEG, PNG, GIF, and WebP images are allowed.', 422);
+            return $this->jsonError($response, 'Only JPEG, PNG, GIF, WebP, and SVG images are allowed.', 422);
         }
 
         return $this->storeFile($response, $file);
@@ -77,7 +78,9 @@ class ImageUploadController
     {
         try {
             $url = $this->mediaImporter->import($file, Media::TYPE_IMAGE)->getUrl();
-        } catch (\RuntimeException | \InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException $e) {
+            return $this->jsonError($response, $e->getMessage(), 422);
+        } catch (\RuntimeException $e) {
             return $this->jsonError($response, 'Failed to save the uploaded file.', 500);
         }
 

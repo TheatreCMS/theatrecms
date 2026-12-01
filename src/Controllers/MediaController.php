@@ -28,7 +28,7 @@ class MediaController extends BaseController
 {
     private const SORTABLE_COLUMNS = ['filename', 'uploadedAt', 'sizeBytes'];
 
-    private const UNSUPPORTED_TYPE_MESSAGE = 'Unsupported file type. Allowed: images (JPG, PNG, GIF, WebP), '
+    private const UNSUPPORTED_TYPE_MESSAGE = 'Unsupported file type. Allowed: images (JPG, PNG, GIF, WebP, SVG), '
         . 'PDF, audio (MP3, WAV, OGG, M4A), video (MP4, WebM, MOV).';
 
     private MediaUploadService $mediaUploadService;
@@ -120,7 +120,14 @@ class MediaController extends BaseController
             ]);
         }
 
-        $media = $this->mediaImporter->import($file, $mediaType);
+        try {
+            $media = $this->mediaImporter->import($file, $mediaType);
+        } catch (\InvalidArgumentException $e) {
+            return $this->twig->render($response, 'admin/partials/_alert.html.twig', [
+                'type'    => 'error',
+                'message' => $e->getMessage(),
+            ]);
+        }
 
         // Uploaded directly from the library page (not the featured-image
         // picker modal): refresh the grid out-of-band instead of rendering

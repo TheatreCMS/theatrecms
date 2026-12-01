@@ -288,7 +288,7 @@ class ServiceRegistrar
             return new ImageBackfillService(
                 $c->get(EntityManager::class)->getConnection(),
                 $c->get(MediaRepository::class),
-                APP_ROOT . '/www/uploads',
+                $c->get(MediaUploadService::class),
             );
         });
 
