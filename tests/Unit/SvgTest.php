@@ -47,6 +47,8 @@ class SvgTest extends TestCase
             'no size at all' => ['<svg xmlns="http://www.w3.org/2000/svg"/>', null],
             'not an svg root' => ['<html viewBox="0 0 10 10"/>', null],
             'not xml' => ['nope', null],
+            'empty' => ['', null],
+            'whitespace only' => ["  \n", null],
         ];
     }
 

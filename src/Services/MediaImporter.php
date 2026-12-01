@@ -2,8 +2,6 @@
 
 namespace TheatreCMS\Services;
 
-use GuzzleHttp\Psr7\UploadedFile;
-use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\UploadedFileInterface;
 use TheatreCMS\Models\Media;
 use TheatreCMS\Repositories\MediaRepository;
@@ -28,25 +26,25 @@ class MediaImporter
      *
      * @throws \InvalidArgumentException if the file's extension or $mediaType isn't supported,
      *         or an SVG can't be parsed.
+     * @throws \Throwable whatever image-size generation throws, after the upload is removed.
      * @throws \RuntimeException if the uploads directory can't be created.
      */
     public function import(UploadedFileInterface $file, string $mediaType): Media
     {
-        if (Svg::isSvg($file->getClientFilename() ?? '')) {
-            $file = $this->sanitizedSvg($file);
-        }
-
         $url = $this->mediaUploadService->store($file);
         $path = $this->mediaUploadService->resolvePath($url);
         $dimensions = $mediaType === Media::TYPE_IMAGE && $path !== null ? ImageDimensions::ofFile($path) : null;
+        // An SVG is stored sanitized, so the upload's own size and type don't describe it.
+        $isSvg = Svg::isSvg($url);
+        $size = $isSvg && $path !== null ? filesize($path) : $file->getSize();
 
         try {
             $media = $this->mediaRepository->create([
                 'url'              => $url,
                 'filename'         => basename($url),
                 'originalFilename' => $file->getClientFilename(),
-                'mimeType'         => $file->getClientMediaType(),
-                'sizeBytes'        => $file->getSize(),
+                'mimeType'         => $isSvg ? Svg::MIME_TYPE : $file->getClientMediaType(),
+                'sizeBytes'        => $size !== false ? $size : null,
                 'mediaType'        => $mediaType,
                 'width'            => $dimensions[0] ?? null,
                 'height'           => $dimensions[1] ?? null,
@@ -57,26 +55,17 @@ class MediaImporter
             throw $e;
         }
 
-        $this->imageVariantGenerator->generate($media);
+        try {
+            $this->imageVariantGenerator->generate($media);
+        } catch (\Throwable $e) {
+            // An image that can't be decoded fails here, after its record exists: remove the
+            // record, the file and any sizes already written, so a retry doesn't duplicate it.
+            $this->imageVariantGenerator->deleteFiles($media);
+            $this->mediaRepository->delete($media);
+            $this->mediaUploadService->delete($url);
+            throw $e;
+        }
 
         return $media;
-    }
-
-    /**
-     * The upload with its SVG markup sanitized, so nothing unsanitized ever reaches /uploads.
-     *
-     * @throws \InvalidArgumentException if the file isn't a parseable SVG.
-     */
-    private function sanitizedSvg(UploadedFileInterface $file): UploadedFileInterface
-    {
-        $clean = Svg::sanitize((string) $file->getStream());
-
-        return new UploadedFile(
-            Utils::streamFor($clean),
-            strlen($clean),
-            UPLOAD_ERR_OK,
-            $file->getClientFilename(),
-            Svg::MIME_TYPE
-        );
     }
 }

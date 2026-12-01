@@ -107,6 +107,21 @@ class MenuExtensionTest extends TestCase
         $this->assertSame(1, substr_count($html, 'aria-current'));
     }
 
+    public function testTheDefaultThemeMenuMarksTheCurrentItemAndItsAncestors(): void
+    {
+        $this->menuWithItems();
+
+        // Theme templates first, falling back to core, as the theme loader layers them.
+        $root = dirname(__DIR__, 2);
+        $twig = new Environment(new FilesystemLoader([$root . '/www/themes/default/templates', $root . '/templates']));
+        $twig->addExtension($this->extension);
+        $html = $twig->createTemplate("{{ render_menu('primary') }}")->render(['current_path' => '/child']);
+
+        $this->assertStringContainsString('menu-item has-children menu-item--current-ancestor', $html);
+        $this->assertMatchesRegularExpression('/<li class="menu-item menu-item--current">\\s*<a href="\\/child"[^>]*aria-current="page"/', $html);
+        $this->assertSame(1, substr_count($html, 'aria-current'));
+    }
+
     public function testRenderMenuRendersPartialWithTreeAndOptions(): void
     {
         $this->menuWithItems();

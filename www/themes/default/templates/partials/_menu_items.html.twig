@@ -1,8 +1,12 @@
 {% if items is not empty %}
 <ul class="menu{% if depth|default(0) == 0 %} flex flex-wrap items-center gap-4{% else %} mt-1 space-y-1{% endif %}">
   {% for item in items %}
-    <li class="menu-item{% if item.children is not empty %} has-children{% endif %}">
-      <a href="{{ item.url }}" class="hover:text-gray-900">{{ item.label }}</a>
+    {% set classes = ['menu-item']
+      |merge(item.children is not empty ? ['has-children'] : [])
+      |merge(item.current ? ['menu-item--current'] : [])
+      |merge(item.currentAncestor ? ['menu-item--current-ancestor'] : []) %}
+    <li class="{{ classes|join(' ') }}">
+      <a href="{{ item.url }}" class="hover:text-gray-900{% if item.current %} font-semibold text-gray-900{% endif %}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
       {% if item.children is not empty %}
         {% include 'partials/_menu_items.html.twig' with {items: item.children, depth: depth|default(0) + 1} %}
       {% endif %}

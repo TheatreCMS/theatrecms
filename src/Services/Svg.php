@@ -47,6 +47,11 @@ class Svg
      */
     public static function dimensions(string $markup): ?array
     {
+        // loadXML() throws a ValueError for empty input rather than returning false.
+        if (trim($markup) === '') {
+            return null;
+        }
+
         $previous = libxml_use_internal_errors(true);
         $document = new \DOMDocument();
         $loaded = $document->loadXML($markup, LIBXML_NONET);

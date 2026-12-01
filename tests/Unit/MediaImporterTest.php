@@ -54,4 +54,27 @@ class MediaImporterTest extends TestCase
 
         $this->assertSame([], glob($this->publicRoot . '/uploads/*'));
     }
+
+    public function testImportRemovesTheRecordAndFilesWhenImageSizesCannotBeGenerated(): void
+    {
+        $media = new Media('/uploads/poster.png', 'poster.png', Media::TYPE_IMAGE);
+        $repository = $this->createMock(MediaRepository::class);
+        $repository->method('create')->willReturn($media);
+        $repository->expects($this->once())->method('delete')->with($media);
+
+        $generator = $this->createMock(ImageVariantGenerator::class);
+        $generator->method('generate')->willThrowException(new \RuntimeException('cannot decode'));
+        $generator->expects($this->once())->method('deleteFiles')->with($media);
+
+        $importer = new MediaImporter(new MediaUploadService($this->publicRoot), $repository, $generator);
+        $file = new UploadedFile(Utils::streamFor('bytes'), 5, UPLOAD_ERR_OK, 'poster.png', 'image/png');
+
+        try {
+            $importer->import($file, Media::TYPE_IMAGE);
+            $this->fail('Expected the generation failure to propagate.');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame([], glob($this->publicRoot . '/uploads/*'));
+    }
 }

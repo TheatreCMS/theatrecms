@@ -107,6 +107,18 @@ class ImageBackfillServiceTest extends TestCase
         $this->assertSame(40, $media->getHeight());
     }
 
+    public function testScanUploadsRegistersAnEmptySvgWithoutDimensions(): void
+    {
+        touch($this->uploadsDir . '/empty.svg');
+        file_put_contents($this->uploadsDir . '/photo.jpg', 'fake-bytes');
+
+        $this->assertSame(2, $this->backfillService->scanUploads());
+
+        $media = $this->mediaRepository->findByUrl('/uploads/empty.svg');
+        $this->assertNotNull($media);
+        $this->assertNull($media->getWidth());
+    }
+
     public function testScanUploadsIsIdempotent(): void
     {
         file_put_contents($this->uploadsDir . '/photo1.jpg', 'fake-bytes');

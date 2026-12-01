@@ -79,11 +79,16 @@ class RemoteImageFetcher
 
         $body = $response->getBody();
         $bytes = '';
-        while (!$body->eof()) {
-            $bytes .= $body->read(self::READ_CHUNK_BYTES);
-            if (strlen($bytes) > self::MAX_BYTES) {
-                throw new \InvalidArgumentException($this->tooLargeMessage());
+        try {
+            while (!$body->eof()) {
+                $bytes .= $body->read(self::READ_CHUNK_BYTES);
+                if (strlen($bytes) > self::MAX_BYTES) {
+                    throw new \InvalidArgumentException($this->tooLargeMessage());
+                }
             }
+        } catch (\RuntimeException) {
+            // The body streams, so the connection can still fail after request() returns.
+            throw new \InvalidArgumentException("Couldn't download that image.");
         }
 
         $mime = $bytes === '' ? false : (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);

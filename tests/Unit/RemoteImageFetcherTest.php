@@ -9,6 +9,7 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\PumpStream;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -97,6 +98,18 @@ class RemoteImageFetcherTest extends TestCase
     public function testFetchRejectsNonImageContent(): void
     {
         $fetcher = $this->fetcher([new Response(200, ['Content-Type' => 'image/png'], '<html>not an image</html>')]);
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $fetcher->fetch(self::PUBLIC_URL);
+    }
+
+    public function testFetchReportsAConnectionLostWhileReadingTheBody(): void
+    {
+        $body = new PumpStream(static function (): never {
+            throw new \RuntimeException('connection reset');
+        });
+        $fetcher = $this->fetcher([new Response(200, ['Content-Type' => 'image/png'], $body)]);
 
         $this->expectException(\InvalidArgumentException::class);
 

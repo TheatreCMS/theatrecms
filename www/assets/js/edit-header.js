@@ -17,14 +17,15 @@
 //
 // A successful save marks clean only what was submitted: the snapshot and the count of
 // `edit-form:dirty` events are recorded when the request starts, so edits made while it is
-// in flight stay unsaved.
+// in flight stay unsaved. Fields the server replaces in its response (out-of-band swaps,
+// e.g. a normalised slug or an uploaded logo's URL) are taken as saved with their new values.
 //
 // The project pins htmx 1.9.2 (no hx-on::<event> shorthand), so htmx events are handled
 // with real listeners here.
 
 const SAVED_MESSAGE_MS = 4000;
 
-function snapshot(form) {
+function snapshotPairs(form) {
     const pairs = [];
     for (const el of form.elements) {
         if (!el.name || el.disabled || el.hasAttribute('data-edit-ignore')
@@ -42,7 +43,27 @@ function snapshot(form) {
             pairs.push([el.name, el.value]);
         }
     }
-    return JSON.stringify(pairs);
+    return pairs;
+}
+
+function snapshot(form) {
+    return JSON.stringify(snapshotPairs(form));
+}
+
+// The form as it is now, except that fields named in `editedNames` keep their values from
+// `submittedPairs`: those were edited during the save and aren't saved yet.
+function savedPairs(currentPairs, submittedPairs, editedNames) {
+    const pairs = [];
+    const placed = new Set();
+    for (const [name, value] of currentPairs) {
+        if (!editedNames.has(name)) {
+            pairs.push([name, value]);
+        } else if (!placed.has(name)) {
+            placed.add(name);
+            pairs.push(...submittedPairs.filter(([submittedName]) => submittedName === name));
+        }
+    }
+    return pairs;
 }
 
 // The htmx response is an alert partial (admin/partials/_alert.html.twig) swapped into the
@@ -69,8 +90,10 @@ function initEditHeader(header) {
     let externalDirty = false;
     // Counts edit-form:dirty events, so a save can tell whether a widget changed after it began.
     let externalRevision = 0;
-    let submittedSnapshot = null;
+    let submittedPairs = null;
     let submittedRevision = 0;
+    // Names of the fields edited while a save is in flight.
+    const editedDuringSave = new Set();
     let saving = false;
     let leaving = false;
     let statusTimer = null;
@@ -113,6 +136,13 @@ function initEditHeader(header) {
 
     form.addEventListener('input', render);
     form.addEventListener('change', render);
+    for (const type of ['input', 'change']) {
+        form.addEventListener(type, (event) => {
+            if (saving && event.target.name) {
+                editedDuringSave.add(event.target.name);
+            }
+        });
+    }
 
     // Retake the baseline while page scripts finish initialising, unless the user has
     // already started editing.
@@ -152,7 +182,8 @@ function initEditHeader(header) {
             return;
         }
         saving = true;
-        submittedSnapshot = snapshot(form);
+        submittedPairs = snapshotPairs(form);
+        editedDuringSave.clear();
         submittedRevision = externalRevision;
         disabledBeforeSave = saveButton.disabled;
         saveButton.disabled = true;
@@ -177,8 +208,13 @@ function initEditHeader(header) {
         saveButton.removeAttribute('aria-busy');
 
         if (event.detail.successful && alertTypeIn(event.detail.target) === 'success') {
-            // Clean up to what was submitted; anything edited since stays unsaved.
-            baseline = submittedSnapshot ?? snapshot(form);
+            // htmx has already applied the response's swaps, so the form holds what was saved,
+            // apart from anything edited since the request began, which stays unsaved.
+            baseline = JSON.stringify(savedPairs(
+                snapshotPairs(form),
+                submittedPairs ?? snapshotPairs(form),
+                editedDuringSave,
+            ));
             externalDirty = externalRevision !== submittedRevision;
             render();
             if (!isDirty()) {
