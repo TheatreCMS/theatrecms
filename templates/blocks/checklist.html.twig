@@ -1,0 +1,11 @@
+{#-
+ # Checklist block.
+ #
+ # items  array  [{text: Markup, checked: bool}], the items with text
+ # block  array  the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<ul class="editorjs-checklist">
+{%- for item in items -%}
+    <li class="editorjs-checklist-item{{ item.checked ? ' editorjs-checklist-item--checked' }}" data-checked="{{ item.checked ? 'true' : 'false' }}">{{ item.text }}</li>
+{%- endfor -%}
+</ul>

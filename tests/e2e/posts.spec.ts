@@ -19,10 +19,13 @@ test.describe('Posts', () => {
     await page.getByRole('button', { name: 'Create Post' }).click();
     await expect(page).toHaveURL(/\/admin\/posts\/edit\/\d+$/);
 
-    // Edit: saving swaps a success alert into the page.
+    // Edit: saving swaps a success alert into the page. The alert removes itself after five
+    // seconds, so wait on the save response rather than racing it.
     await page.locator('#title').fill(editedTitle);
-    await page.getByRole('button', { name: 'Save Changes' }).click();
-    await expect(page.locator('#flash-messages [role="alert"]')).toHaveClass(/bg-green-50/);
+    const saved = page.waitForResponse((response) => response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await saved).ok()).toBe(true);
+    await expect(page.locator('#flash-messages [data-alert-type="success"]')).toBeAttached();
     const slug = await page.locator('#slug').inputValue();
 
     // Frontend: the published post is served at /posts/{slug} with its content.

@@ -18,7 +18,7 @@ use Symfony\Component\Yaml\Yaml;
 if( !defined('APP_ROOT') )
     define ('APP_ROOT', dirname(__DIR__));
 
-$config = Yaml::parseFile(APP_ROOT . '/app/config.yaml');
+$config = Yaml::parseFile(APP_ROOT . '/config.yaml');
 $database = $config['database'] ?? [];
 
 return [
@@ -86,7 +86,7 @@ return [
             'dir' => APP_ROOT . '/www/themes',
 
             // The active theme to use. Should correspond to a subdirectory in the themes dir.
-            // Configured via the top-level `theme` key in app/config.yaml.
+            // Configured via the top-level `theme` key in config.yaml.
             'active' => $config['theme'] ?? 'default'
         ],
 
@@ -95,7 +95,7 @@ return [
             // of type `theatrecms-plugin`. See documentation/plugins.md.
             'dir' => APP_ROOT . '/plugins',
 
-            // Each plugin's own settings, from the `plugins` key in app/config.yaml, keyed by
+            // Each plugin's own settings, from the `plugins` key in config.yaml, keyed by
             // package name (e.g. `theatrecms/wp-import`). Each plugin documents its keys.
             'config' => $config['plugins'] ?? [],
         ],
@@ -103,7 +103,7 @@ return [
         // Per-site overrides for a content type's settings, keyed by its singular name (e.g.
         // serving `season` under `/shows` instead of `/seasons`). See
         // `TheatreCMS\ContentType\ContentTypeRegistry` and the `content_types` key in
-        // app/config.yaml.
+        // config.yaml.
         'content_types' => $config['content_types'] ?? []
     ]
 ];

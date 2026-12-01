@@ -7,10 +7,9 @@
  * The available colors are NOT hardcoded here: they come from the active
  * theme's `theme.json` (`settings.color.palette`, mirroring WordPress's
  * theme.json convention), injected server-side as `window.THEATRECMS_COLOR_PALETTE`
- * and passed into this tool's `config.colorPalette` (see editorjs-config.js) —
- * the same palette the quote block's color picker draws from (see
- * quote-color-scheme.js). This keeps the picker's options a property of the
- * active theme rather than of core code, and matches what
+ * and passed into this tool's `config.colorPalette` (see editorjs-config.js),
+ * the same palette the text color inline tool offers. This keeps the picker's
+ * options a property of the active theme rather than of core code, and matches what
  * EditorJsHtmlConverter::renderCallout() resolves server-side when rendering
  * the saved `colorScheme` name.
  *

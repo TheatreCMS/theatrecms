@@ -26,14 +26,16 @@ composer install --no-dev --optimize-autoloader
 
 No JS build step is required — `www/assets` and `www/themes/default` are pre-built and tracked in git.
 
-## 3. Create `app/config.yaml`
+## 3. Create `config.yaml`
 
 This file is gitignored and **not shipped with real values**, so it must be created on every new instance. It's read by `app/settings.php` (database connection, Doctrine, Twig, active theme) and `src/Settings/SiteSettings.php` (site branding, editable later from `/admin/settings`).
+
+It lives in the project root (next to `composer.json`). Older versions read it from `app/config.yaml`; when upgrading an existing instance, move it with `mv app/config.yaml config.yaml`.
 
 Copy the committed example and fill in real values:
 
 ```bash
-cp app/config.yaml.example app/config.yaml
+cp config.yaml.example config.yaml
 ```
 
 ```yaml
@@ -57,7 +59,7 @@ database:
 Restrict its permissions since it holds database credentials:
 
 ```bash
-chmod 640 app/config.yaml
+chmod 640 config.yaml
 ```
 
 ## 4. Create the database
@@ -201,7 +203,7 @@ runs when due. Add one crontab entry for the user that owns `var/`:
 
 ## 9. Create the first administrator
 
-Use `bin/theatrecms user:create-admin` — it boots the app container (reading `app/config.yaml` the same way `app/bootstrap.php` does) and creates a user with the admin role directly via `UserRepository`, so it works before any admin exists and doesn't depend on `/admin/register`. It's idempotent: if an admin already exists it does nothing unless you pass `--force`.
+Use `bin/theatrecms user:create-admin` — it boots the app container (reading `config.yaml` the same way `app/bootstrap.php` does) and creates a user with the admin role directly via `UserRepository`, so it works before any admin exists and doesn't depend on `/admin/register`. It's idempotent: if an admin already exists it does nothing unless you pass `--force`.
 
 ```bash
 bin/theatrecms user:create-admin --email=admin@your-domain.example --username=admin --password='<strong password>'

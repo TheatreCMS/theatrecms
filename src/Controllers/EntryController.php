@@ -132,6 +132,13 @@ class EntryController extends BaseController implements PublicContentController
             return $this->errorResponse($request, $response, 400, 'create');
         }
 
+        if ($this->definition->supports('hero_image')) {
+            $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId'] ?? null);
+            if ($heroError !== null) {
+                return $heroError;
+            }
+        }
+
         try {
             $entry = $this->repository->create([
                 'title'   => $data['title'] ?? null,
@@ -146,6 +153,7 @@ class EntryController extends BaseController implements PublicContentController
             }
             if ($this->definition->supports('hero_image')) {
                 $this->applyHeroImage($entry->getId(), $data['heroImageId'] ?? null);
+                $this->applyHeroText($entry->getId(), $data['heroText'] ?? null);
             }
             $this->applyTerms($this->contentType(), $entry->getId(), $data);
             $this->entityManager->flush();
@@ -180,6 +188,7 @@ class EntryController extends BaseController implements PublicContentController
             'excerpt'         => null,
             'featuredImageId' => null,
             'heroImageId'     => null,
+            'heroText'        => null,
             'parentId'        => null,
         ]);
 
@@ -193,6 +202,13 @@ class EntryController extends BaseController implements PublicContentController
 
         if (empty($data['title']) || $status === null) {
             return $this->errorResponse($request, $response, 400, 'save');
+        }
+
+        if ($this->definition->supports('hero_image')) {
+            $heroError = $this->invalidHeroImageResponse($request, $response, $data['heroImageId']);
+            if ($heroError !== null) {
+                return $heroError;
+            }
         }
 
         try {
@@ -210,6 +226,7 @@ class EntryController extends BaseController implements PublicContentController
             }
             if ($this->definition->supports('hero_image')) {
                 $this->applyHeroImage($entry->getId(), $data['heroImageId']);
+                $this->applyHeroText($entry->getId(), $data['heroText']);
             }
             if ($this->definition->hierarchical) {
                 $this->repository->moveTo($entry, $this->repository->resolveParent($data['parentId']));

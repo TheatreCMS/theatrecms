@@ -28,7 +28,8 @@ class ImageVariantGenerator
      */
     public function generate(Media $media, ?array $onlySizes = null): void
     {
-        if ($media->getMediaType() !== Media::TYPE_IMAGE) {
+        // SVGs scale without resizing, and the image library can't read them.
+        if ($media->getMediaType() !== Media::TYPE_IMAGE || Svg::isSvg($media->getUrl())) {
             return;
         }
 

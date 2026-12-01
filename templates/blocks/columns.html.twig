@@ -1,0 +1,10 @@
+{#-
+ # Columns block: side-by-side columns, each holding blocks rendered with their own
+ # templates. Layout comes from www/assets/css/columns.css.
+ #
+ # columns  array  one Markup per column: its rendered blocks (empty for an empty column)
+ # block    array  the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<div class="editorjs-columns" data-columns="{{ columns|length }}">
+{%- for column in columns %}<div class="editorjs-columns__column">{{ column }}</div>{% endfor -%}
+</div>

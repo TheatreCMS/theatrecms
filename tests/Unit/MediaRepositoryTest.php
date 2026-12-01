@@ -88,16 +88,25 @@ class MediaRepositoryTest extends TestCase
         $this->assertSame('xyz.png', $media->getFilename());
     }
 
-    public function testCreateSkipsDimensionResolutionForNonImageTypes(): void
+    public function testCreateStoresTheDimensionsItIsGiven(): void
     {
-        $pdf = $this->repository->create(['url' => '/uploads/doc.pdf', 'mediaType' => Media::TYPE_PDF]);
-        $audio = $this->repository->create(['url' => '/uploads/song.mp3', 'mediaType' => Media::TYPE_AUDIO]);
-        $video = $this->repository->create(['url' => '/uploads/clip.mp4', 'mediaType' => Media::TYPE_VIDEO]);
+        $media = $this->repository->create([
+            'url' => '/uploads/poster.jpg',
+            'mediaType' => Media::TYPE_IMAGE,
+            'width' => 800,
+            'height' => 600,
+        ]);
 
-        foreach ([$pdf, $audio, $video] as $media) {
-            $this->assertNull($media->getWidth());
-            $this->assertNull($media->getHeight());
-        }
+        $this->assertSame(800, $media->getWidth());
+        $this->assertSame(600, $media->getHeight());
+    }
+
+    public function testCreateLeavesDimensionsEmptyWhenNotGiven(): void
+    {
+        $media = $this->repository->create(['url' => '/uploads/poster.jpg', 'mediaType' => Media::TYPE_IMAGE]);
+
+        $this->assertNull($media->getWidth());
+        $this->assertNull($media->getHeight());
     }
 
     public function testFindByUrlReturnsMatchAndNullOtherwise(): void

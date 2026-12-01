@@ -27,9 +27,13 @@ class MediaUploadService
      * The stored filename is a slug of the original name (e.g. "poster.jpg"),
      * not the original bytes — collisions get a "-1", "-2", ... suffix.
      *
+     * SVGs are sanitized here (see Svg::sanitize()) rather than by callers, so no upload
+     * path can store one unsanitized.
+     *
      * @throws \InvalidArgumentException if the file's extension isn't one of
      *         MediaTypeClassifier::allowedExtensions() — callers are expected
-     *         to classify/reject unsupported files before calling store().
+     *         to classify/reject unsupported files before calling store() — or
+     *         if an SVG can't be parsed.
      * @throws \RuntimeException if the uploads directory can't be created.
      */
     public function store(UploadedFileInterface $file): string
@@ -42,8 +46,17 @@ class MediaUploadService
             throw new \InvalidArgumentException('Unsupported file extension.');
         }
 
+        // Sanitize before choosing a filename, so a rejected SVG leaves nothing behind.
+        $svg = $extension === Svg::EXTENSION ? Svg::sanitize((string) $file->getStream()) : null;
+
         $filename = $this->generateUniqueFilename(pathinfo($original, PATHINFO_FILENAME), $extension, $directory);
-        $file->moveTo($directory . DIRECTORY_SEPARATOR . $filename);
+        $destination = $directory . DIRECTORY_SEPARATOR . $filename;
+
+        if ($svg === null) {
+            $file->moveTo($destination);
+        } elseif (file_put_contents($destination, $svg) === false) {
+            throw new \RuntimeException(sprintf('Unable to write "%s".', $destination));
+        }
 
         return rtrim(self::UPLOADS_SUBPATH, '/') . '/' . $filename;
     }
@@ -136,15 +149,31 @@ class MediaUploadService
         return $this->publicRoot . '/' . $relative;
     }
 
+    /**
+     * The filesystem directory uploads are stored in (it may not exist yet).
+     */
+    public function uploadsDirectory(): string
+    {
+        return rtrim($this->publicRoot . self::UPLOADS_SUBPATH, '/\\');
+    }
+
+    /**
+     * The public URL of a file stored directly in the uploads directory.
+     */
+    public function urlFor(string $filename): string
+    {
+        return self::UPLOADS_SUBPATH . $filename;
+    }
+
     private function ensureUploadsDirectory(): string
     {
-        $directory = $this->publicRoot . self::UPLOADS_SUBPATH;
+        $directory = $this->uploadsDirectory();
 
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
             throw new \RuntimeException(sprintf('Unable to create upload directory "%s".', $directory));
         }
 
-        return rtrim($directory, '/\\');
+        return $directory;
     }
 
     /**

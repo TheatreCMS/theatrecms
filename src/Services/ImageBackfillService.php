@@ -8,7 +8,7 @@ use TheatreCMS\Repositories\MediaRepository;
 
 /**
  * One-time backfill for the media library: registers pre-existing files under
- * www/uploads/ as Media rows, then repoints the legacy `featured_image_url`
+ * the uploads directory as Media rows, then repoints the legacy `featured_image_url`
  * string columns on productions/seasons at the matching Media row's id.
  *
  * Reads/writes the legacy `featured_image_url` columns via raw DBAL rather than
@@ -28,8 +28,7 @@ class ImageBackfillService
     public function __construct(
         private readonly Connection $connection,
         private readonly MediaRepository $mediaRepository,
-        private readonly string $uploadsDir,
-        private readonly string $uploadsUrlPrefix = '/uploads/'
+        private readonly MediaUploadService $mediaUploadService
     ) {
     }
 
@@ -38,7 +37,7 @@ class ImageBackfillService
      */
     public function scanUploads(bool $dryRun = false): int
     {
-        $files = glob(rtrim($this->uploadsDir, '/\\') . '/*') ?: [];
+        $files = glob($this->mediaUploadService->uploadsDirectory() . '/*') ?: [];
         $variantUrls = array_fill_keys(
             $this->connection->fetchFirstColumn('SELECT url FROM media_variants'),
             true
@@ -51,7 +50,7 @@ class ImageBackfillService
             }
 
             $filename = basename($path);
-            $url = $this->uploadsUrlPrefix . $filename;
+            $url = $this->mediaUploadService->urlFor($filename);
 
             if (isset($variantUrls[$url]) || $this->mediaRepository->findByUrl($url) !== null) {
                 continue;
@@ -65,6 +64,8 @@ class ImageBackfillService
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
             $mimeType = $finfo->file($path) ?: null;
             $extension = pathinfo($filename, PATHINFO_EXTENSION);
+            $mediaType = MediaTypeClassifier::classify($mimeType, $extension);
+            $dimensions = $mediaType === Media::TYPE_IMAGE ? ImageDimensions::ofFile($path) : null;
 
             try {
                 $this->mediaRepository->create([
@@ -72,7 +73,9 @@ class ImageBackfillService
                     'filename' => $filename,
                     'mimeType' => $mimeType,
                     'sizeBytes' => filesize($path) ?: null,
-                    'mediaType' => MediaTypeClassifier::classify($mimeType, $extension),
+                    'mediaType' => $mediaType,
+                    'width'     => $dimensions[0] ?? null,
+                    'height'    => $dimensions[1] ?? null,
                 ]);
                 $created++;
             } catch (\InvalidArgumentException) {
@@ -85,16 +88,38 @@ class ImageBackfillService
     }
 
     /**
+     * Repoints each table that still has its legacy `featured_image_url` column. Tables
+     * without it (dropped by the migration, or never created on databases built from the
+     * baseline schema) have nothing to repoint and are left out of the result.
+     *
      * @return array<string, int> repointed row count per table
      */
     public function repointAll(bool $dryRun = false): array
     {
         $counts = [];
         foreach (self::BACKFILLABLE_TABLES as $table) {
-            $counts[$table] = $this->repointColumn($table, $dryRun);
+            if ($this->hasLegacyColumn($table)) {
+                $counts[$table] = $this->repointColumn($table, $dryRun);
+            }
         }
 
         return $counts;
+    }
+
+    private function hasLegacyColumn(string $table): bool
+    {
+        $schemaManager = $this->connection->createSchemaManager();
+        if (!$schemaManager->tablesExist([$table])) {
+            return false;
+        }
+
+        foreach ($schemaManager->listTableColumns($table) as $column) {
+            if (strtolower($column->getName()) === 'featured_image_url') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function repointColumn(string $table, bool $dryRun): int

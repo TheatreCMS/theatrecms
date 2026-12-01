@@ -34,8 +34,46 @@ Priorities work like WordPress (lower values run earlier). You can register call
 | `theatrecms/the_excerpt` | Fired by the `the_excerpt()` Twig function (see `src/Twig/ExcerptExtension.php`), TheatreCMS's corollary to WordPress' `the_excerpt()`. Resolves the excerpt for any content entity exposing `getExcerpt()` (every model using `HasExcerpt`: `Entry`, `Post`, `Production`), then lets themes filter the result. `SeoDescriptionResolver` uses the same resolver, so the filter also reaches the meta description. Frontend only: `getExcerpt()` itself is unfiltered, so the admin always edits the stored value. | `string` (the resolved excerpt) | The entity passed to `the_excerpt()` |
 | `theatrecms/seo_title` | Fired by `SeoTagBuilder` (see `src/Theme/SeoTagBuilder.php`) while assembling the `<title>`/`og:title` value for a frontend page — after the resolved page title has been suffixed with the site name (via `SiteSettings`'s `seo.title_separator`), lets themes filter the final string. | `string` (the fully-suffixed title) | The un-suffixed base title |
 | `theatrecms/seo_meta` | Fired by `SeoTagBuilder` after assembling the full set of meta tags for a frontend page (title, description, canonical URL, `og:image`, `og:type`, `twitter:card` — see `src/Theme/SeoMeta.php`), consumed by `theme_head()`/`ThemeHeadExtension`. Lets themes override any computed value wholesale. | `SeoMeta` (the assembled value object) | The entity being rendered (`null` for an archive/list page or the homepage), the content type string |
+| `theatrecms/render_block` | Fired by `EditorJsHtmlConverter` (see `src/Text/EditorJsHtmlConverter.php`) for every Editor.js block it renders, including blocks inside a columns block. WordPress's `render_block`. Runs after the block's template (see `blocks.md`). Lets plugins change a block's markup, or render block types core doesn't know (core renders those as a paragraph of their `text`, or `''`) without shipping templates. The result is inserted as-is, so a callback that outputs anything from the block's data must sanitize it. | `string` (core's HTML for the block) | The block (`['type' => string, 'data' => array, ...]`) |
+| `theatrecms/admin_head` | Fired in the admin layout's `<head>` (`templates/layouts/admin.html.twig`), after the Editor.js tool scripts and before the editor modules run. Lets plugins and themes add admin scripts and styles, e.g. Editor.js tools (see below). | `string` (HTML, `''` to start) | none |
 
 Feel free to register new tags inside the theme or application code by calling `apply_filters()` manually wherever you need to expose a new extension point.
+
+### Changing the Editor.js tools
+
+Every admin editor is configured by `buildEditorJsConfig()` (`www/assets/js/editorjs-config.js`). Before handing the tools to Editor.js it runs each function in `window.THEATRECMS_EDITORJS_TOOL_FILTERS` over them, so a plugin or theme can add, replace or remove tools. Each function is called as `filter(tools, { scope, holder })` and returns the tools object (or changes it in place and returns nothing), twice per editor:
+
+- `scope: 'column'`: the tools inside each column of a columns block. Every inline tool named in a tool's `inlineToolbar` must be among these, or the column fails to save.
+- `scope: 'editor'`: the editor's own tools.
+
+Add the function from a classic script printed through `theatrecms/admin_head`. Classic scripts run before the editor modules, and after the core tool scripts, so the core tool classes (`Quote`, `Header`, …) are available to extend. Pair it with a `theatrecms/render_block` filter so the frontend renders what the new tool saves. For example, a plugin giving quotes a palette background:
+
+```php
+add_filter('theatrecms/admin_head', fn(string $html): string => $html . '<script src="/plugin-assets/colored-quote.js"></script>');
+
+add_filter('theatrecms/render_block', function (string $html, array $block): string {
+    $color = /* look up $block['data']['colorScheme'] in the palette */ null;
+    if ($block['type'] !== 'quote' || $color === null) {
+        return $html;
+    }
+
+    return str_replace('<blockquote>', sprintf('<blockquote style="background-color: %s;">', htmlspecialchars($color, ENT_QUOTES)), $html);
+});
+```
+
+```js
+// colored-quote.js
+class ColoredQuote extends Quote { /* adds a colorScheme setting */ }
+
+(window.THEATRECMS_EDITORJS_TOOL_FILTERS ||= []).push((tools) => {
+    if (tools.quote) {
+        tools.quote = { ...tools.quote, class: ColoredQuote, config: { colorPalette: window.THEATRECMS_COLOR_PALETTE } };
+    }
+    return tools;
+});
+```
+
+Plugin files live outside `www/`, so a plugin serves its scripts itself (e.g. a route registered in `boot()`) or prints them inline; a theme's scripts are already served from `www/themes/<theme>/assets/`.
 
 ### Available actions
 

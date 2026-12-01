@@ -16,6 +16,7 @@ use Slim\Csrf\Guard;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Views\Twig;
 use Slim\Views\TwigMiddleware;
+use Twig\Environment;
 use TheatreCMS\Admin\AdminMenuRegistry;
 use TheatreCMS\Auth\AuthorizationService;
 use TheatreCMS\Console\ConsoleApplicationFactory;
@@ -76,6 +77,8 @@ use TheatreCMS\Services\MediaFilenameBackfillService;
 use TheatreCMS\Services\MediaUploadService;
 use TheatreCMS\Services\MediaVariantBackfillService;
 use TheatreCMS\Services\LinkPreviewService;
+use TheatreCMS\Services\RemoteImageFetcher;
+use TheatreCMS\Services\MediaImporter;
 use TheatreCMS\Services\MenuLinkTargetOptionsService;
 use TheatreCMS\Services\ProductionFormOptionsService;
 use TheatreCMS\Text\EditorJsHtmlConverter;
@@ -103,6 +106,7 @@ use TheatreCMS\Theme\ThemeManager;
 use TheatreCMS\Theme\TitleResolver;
 use TheatreCMS\Twig\AddressExtension;
 use TheatreCMS\Twig\AdminMenuExtension;
+use TheatreCMS\Twig\AssetExtension;
 use TheatreCMS\Twig\CapabilityExtension;
 use TheatreCMS\Twig\ConditionalTagsExtension;
 use TheatreCMS\Twig\ContentExtension;
@@ -148,7 +152,7 @@ class ServiceRegistrar
     public static function registerSharedServices(Container $container): void
     {
         $container->set(SiteSettings::class, static function (): SiteSettings {
-            return new SiteSettings(APP_ROOT . '/app/config.yaml');
+            return new SiteSettings(APP_ROOT . '/config.yaml');
         });
 
         $container->set(HookManager::class, static fn(): HookManager => new HookManager());
@@ -253,7 +257,11 @@ class ServiceRegistrar
         });
 
         $container->set(EditorJsHtmlConverter::class, static function (ContainerInterface $c): EditorJsHtmlConverter {
-            return new EditorJsHtmlConverter($c->get(ThemeManager::class));
+            // Twig is fetched lazily: its own factory below depends on this converter.
+            return new EditorJsHtmlConverter(
+                $c->get(ThemeManager::class),
+                static fn(): Environment => $c->get(Twig::class)->getEnvironment(),
+            );
         });
 
         $container->set(ContentResolver::class, static function (ContainerInterface $c): ContentResolver {
@@ -280,7 +288,7 @@ class ServiceRegistrar
             return new ImageBackfillService(
                 $c->get(EntityManager::class)->getConnection(),
                 $c->get(MediaRepository::class),
-                APP_ROOT . '/www/uploads',
+                $c->get(MediaUploadService::class),
             );
         });
 
@@ -294,6 +302,14 @@ class ServiceRegistrar
                 $c->get(MediaUploadService::class),
                 $c->get(EntityManager::class),
                 $c->get(ImageSizeRegistry::class),
+            );
+        });
+
+        $container->set(MediaImporter::class, static function (ContainerInterface $c): MediaImporter {
+            return new MediaImporter(
+                $c->get(MediaUploadService::class),
+                $c->get(MediaRepository::class),
+                $c->get(ImageVariantGenerator::class),
             );
         });
 
@@ -318,6 +334,10 @@ class ServiceRegistrar
         });
 
         $container->set(LinkPreviewService::class, static fn(): LinkPreviewService => new LinkPreviewService(new \GuzzleHttp\Client()));
+        $container->set(
+            RemoteImageFetcher::class,
+            static fn(): RemoteImageFetcher => new RemoteImageFetcher(new \GuzzleHttp\Client())
+        );
 
         $container->set(ProductionFormOptionsService::class, static function (
             ContainerInterface $c
@@ -392,6 +412,7 @@ class ServiceRegistrar
             $twig->addExtension(new MediaTypeIconExtension());
             $twig->addExtension(new SponsorsExtension($c->get(SponsorsResolver::class)));
             $twig->addExtension(new PermalinkExtension($c->get(PermalinkResolver::class)));
+            $twig->addExtension(new AssetExtension(APP_ROOT . '/www'));
             $twig->addExtension(new DateExtension($c->get(DateResolver::class)));
             $twig->addExtension(new StartDateExtension($c->get(StartDateResolver::class)));
             $twig->addExtension(new EndDateExtension($c->get(EndDateResolver::class)));
@@ -474,6 +495,10 @@ class ServiceRegistrar
 
         $container->set(VenueRepository::class, static function (ContainerInterface $c): VenueRepository {
             return new VenueRepository($c->get(EntityManager::class), $c->get(ContentMetaRepository::class));
+        });
+
+        $container->set(PageRepository::class, static function (ContainerInterface $c): PageRepository {
+            return new PageRepository($c->get(EntityManager::class), $c->get(ContentMetaRepository::class));
         });
 
         $container->set(TermRepository::class, static function (ContainerInterface $c): TermRepository {
@@ -597,6 +622,7 @@ class ServiceRegistrar
                     $c->get(EntityManager::class),
                     $c->get(Twig::class),
                     $c->get(TemplateResolver::class),
+                    $c->get(ContentMetaRepository::class),
                 );
             },
             MenuController::class => static function (ContainerInterface $c): MenuController {
@@ -656,7 +682,10 @@ class ServiceRegistrar
                 );
             },
             ImageUploadController::class => static function (ContainerInterface $c): ImageUploadController {
-                return new ImageUploadController($c->get(MediaUploadService::class));
+                return new ImageUploadController(
+                    $c->get(MediaImporter::class),
+                    $c->get(RemoteImageFetcher::class)
+                );
             },
             MediaController::class => static function (ContainerInterface $c): MediaController {
                 return new MediaController(
@@ -664,6 +693,7 @@ class ServiceRegistrar
                     $c->get(Twig::class),
                     $c->get(MediaUploadService::class),
                     $c->get(ImageVariantGenerator::class),
+                    $c->get(MediaImporter::class),
                 );
             },
             LinkPreviewController::class => static function (ContainerInterface $c): LinkPreviewController {

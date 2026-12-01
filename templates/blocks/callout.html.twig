@@ -1,0 +1,18 @@
+{#-
+ # Callout block: an icon + label header over body text, on a colored background.
+ #
+ # text   Markup  the body's sanitized HTML
+ # icon   Markup  the icon (usually an emoji), empty when there is none
+ # label  Markup  the label's sanitized HTML, empty when there is none
+ # style  string  validated CSS declarations: the background color from the theme's
+ #                palette (or a legacy block's own colors)
+ # block  array   the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<div class="kg-card kg-callout-card" style="{{ style }}">
+{%- if icon is not empty or label is not empty -%}
+    <div class="kg-callout-header">
+    {%- if icon is not empty %}<span class="kg-callout-icon">{{ icon }}</span>{% endif -%}
+    {%- if label is not empty %}<span class="kg-callout-label">{{ label }}</span>{% endif -%}
+    </div>
+{%- endif -%}
+<p>{{ text }}</p></div>

@@ -36,7 +36,8 @@
         "slim/csrf": "^1.5",
         "symfony/console": "^7.4",
         "symfony/process": "^7.4",
-        "psr/clock": "^1.0"
+        "psr/clock": "^1.0",
+        "enshrined/svg-sanitize": "^1.1"
     },
     "require-dev": {
         "consolidation/robo": "^5.1",

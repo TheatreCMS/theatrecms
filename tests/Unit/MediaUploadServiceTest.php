@@ -2,6 +2,8 @@
 
 namespace TheatreCMS\Tests\Unit;
 
+use GuzzleHttp\Psr7\UploadedFile;
+use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\TestCase;
 use TheatreCMS\Services\MediaUploadService;
 
@@ -120,5 +122,34 @@ class MediaUploadServiceTest extends TestCase
 
         $this->assertNull($newUrl);
         $this->assertFileExists($this->uploadsDir . '/source.jpg');
+    }
+
+    private function svgUpload(string $markup): UploadedFile
+    {
+        return new UploadedFile(Utils::streamFor($markup), strlen($markup), UPLOAD_ERR_OK, 'Logo.svg', 'image/svg+xml');
+    }
+
+    public function testStoreSanitizesSvgs(): void
+    {
+        $url = $this->service->store($this->svgUpload(
+            '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><rect/></svg>'
+        ));
+
+        $this->assertSame('/uploads/logo.svg', $url);
+        $stored = (string) file_get_contents($this->uploadsDir . '/logo.svg');
+        $this->assertStringContainsString('<rect', $stored);
+        $this->assertStringNotContainsStringIgnoringCase('script', $stored);
+        $this->assertStringNotContainsStringIgnoringCase('onload', $stored);
+    }
+
+    public function testStoreRejectsAnUnparseableSvgWithoutWritingIt(): void
+    {
+        try {
+            $this->service->store($this->svgUpload('not an svg'));
+            $this->fail('Expected the SVG to be rejected.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        $this->assertSame([], glob($this->uploadsDir . '/*'));
     }
 }

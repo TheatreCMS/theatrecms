@@ -57,7 +57,7 @@ node_modules/
 
 # Application configuration files
 config.json
-app/config.yaml
+/config.yaml
 opencode.json
 
 # Local editor settings

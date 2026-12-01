@@ -1,0 +1,15 @@
+{#-
+ # Call-to-action card: a short message plus a button on a colored background, in Ghost's
+ # kg-cta-card markup (immersive, centered).
+ #
+ # text        Markup  the message's sanitized HTML
+ # buttonText  Markup  the button's label ("Learn more" when none was given)
+ # buttonUrl   string  the validated button link
+ # background  string  a kg-cta-bg-* preset name
+ # block       array   the raw block ({type, data}); see documentation/Theme/blocks.md
+-#}
+<div class="kg-card kg-cta-card kg-cta-bg-{{ background }} kg-cta-immersive kg-cta-centered">
+{#- -#}<div class="kg-cta-content"><div class="kg-cta-content-inner">
+{#- -#}<div class="kg-cta-text"><p>{{ text }}</p></div>
+{#- -#}<a href="{{ buttonUrl }}" class="kg-cta-button kg-style-accent" style="background-color: var(--ghost-accent-color, #7c55ec); color: #fff;">{{ buttonText }}</a>
+{#- -#}</div></div></div>
