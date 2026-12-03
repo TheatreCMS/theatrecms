@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace TheatreCMS\Tests\Unit;
 
+use DI\Container;
 use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
 use TheatreCMS\Auth\CapabilityRegistry;
 use TheatreCMS\ContentType\ContentTypeRegistry;
+use TheatreCMS\Field\FieldTypeRegistry;
+use TheatreCMS\Field\Type\SelectFieldType;
+use TheatreCMS\Field\Type\TextFieldType;
 use TheatreCMS\Routing\UrlPrefixRegistry;
 use TheatreCMS\Taxonomy\TaxonomyRegistry;
 
@@ -22,6 +26,7 @@ class CoreRegistrationsTest extends TestCase
     {
         require_once self::APP_DIR . '/content-types.php';
         require_once self::APP_DIR . '/taxonomies.php';
+        require_once self::APP_DIR . '/field-types.php';
     }
 
     public function testCoreContentTypesFileRegistersTheBuiltIns(): void
@@ -100,6 +105,24 @@ class CoreRegistrationsTest extends TestCase
         );
 
         $this->assertSame([], array_values(array_diff($required, $capabilities->capabilitiesFor(Role::ADMIN))));
+    }
+
+    public function testCoreFieldTypesFileRegistersTheBuiltIns(): void
+    {
+        $registry = $this->registerCoreFieldTypes();
+
+        $this->assertInstanceOf(TextFieldType::class, $registry->require('text'));
+        $this->assertInstanceOf(SelectFieldType::class, $registry->require('select'));
+    }
+
+    private function registerCoreFieldTypes(): FieldTypeRegistry
+    {
+        $registry = new FieldTypeRegistry(new Container());
+        FieldTypeRegistry::setInstance($registry);
+
+        require self::APP_DIR . '/core-field-types.php';
+
+        return $registry;
     }
 
     /**

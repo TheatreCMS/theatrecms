@@ -18,6 +18,7 @@ use Slim\Views\Twig;
 use Slim\Views\TwigMiddleware;
 use Twig\Environment;
 use TheatreCMS\Admin\AdminMenuRegistry;
+use TheatreCMS\Field\FieldTypeRegistry;
 use TheatreCMS\Auth\AuthorizationService;
 use TheatreCMS\Console\ConsoleApplicationFactory;
 use TheatreCMS\Auth\CapabilityRegistry;
@@ -170,6 +171,10 @@ class ServiceRegistrar
             return new PluginManager($c->get(PluginDiscovery::class), $c->get(LoggerInterface::class));
         });
         $container->set(AdminMenuRegistry::class, static fn(): AdminMenuRegistry => new AdminMenuRegistry());
+        $container->set(
+            FieldTypeRegistry::class,
+            static fn(ContainerInterface $c): FieldTypeRegistry => new FieldTypeRegistry($c)
+        );
 
         // Console (bin/theatrecms) and scheduler (schedule:run); see documentation/console.md.
         $container->set(ConsoleApplicationFactory::class, static function (ContainerInterface $c): ConsoleApplicationFactory {

@@ -7,7 +7,9 @@ namespace TheatreCMS\Tests\Unit\Field;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\ContainerInterface;
+use RuntimeException;
 use stdClass;
 use TheatreCMS\Field\FieldTypeRegistry;
 use TheatreCMS\Field\Type\SelectFieldType;
@@ -55,6 +57,25 @@ class FieldTypeRegistryTest extends TestCase
         $registry->register('text', TextFieldType::class);
 
         $this->assertTrue($registry->has('text'));
+    }
+
+    public function testClassTheContainerCannotBuildThrowsRuntimeExceptionFromGet(): void
+    {
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('get')->willThrowException(
+            new class ('cannot build') extends \Exception implements ContainerExceptionInterface {
+            }
+        );
+
+        $registry = new FieldTypeRegistry($container);
+        $registry->register('text', TextFieldType::class);
+
+        try {
+            $registry->get('text');
+            $this->fail('Expected a RuntimeException.');
+        } catch (RuntimeException $e) {
+            $this->assertInstanceOf(ContainerExceptionInterface::class, $e->getPrevious());
+        }
     }
 
     public function testUnknownTypeIsNullFromGetAndThrowsFromRequire(): void

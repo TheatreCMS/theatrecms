@@ -3,6 +3,7 @@
 namespace TheatreCMS\Field;
 
 use InvalidArgumentException;
+use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\ContainerInterface;
 use RuntimeException;
 use TheatreCMS\Routing\NamingRules;
@@ -70,6 +71,9 @@ class FieldTypeRegistry
         return isset($this->fieldTypes[$name]);
     }
 
+    /**
+     * @throws RuntimeException when a type registered by class name can't be built by the container
+     */
     public function get(string $name): ?FieldType
     {
         if (!$this->has($name)) {
@@ -79,7 +83,15 @@ class FieldTypeRegistry
         $type = $this->fieldTypes[$name];
 
         if (is_string($type)) {
-            $type = $this->container->get($type);
+            try {
+                $type = $this->container->get($type);
+            } catch (ContainerExceptionInterface $e) {
+                throw new RuntimeException(
+                    sprintf('Field type "%s" (%s) could not be built.', $name, $type),
+                    0,
+                    $e
+                );
+            }
             $this->fieldTypes[$name] = $type;
         }
 
@@ -88,6 +100,7 @@ class FieldTypeRegistry
 
     /**
      * @throws InvalidArgumentException when no type is registered under this name
+     * @throws RuntimeException when the type can't be built by the container
      */
     public function require(string $name): FieldType
     {
@@ -105,6 +118,7 @@ class FieldTypeRegistry
      * look a single type up with `get()` or `require()`.
      *
      * @return array<string, FieldType>
+     * @throws RuntimeException when a type can't be built by the container
      */
     public function all(): array
     {

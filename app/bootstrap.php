@@ -26,6 +26,7 @@ use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use TheatreCMS\Admin\AdminMenuRegistry;
 use TheatreCMS\Auth\CapabilityRegistry;
 use TheatreCMS\DI\ServiceRegistrar;
+use TheatreCMS\Field\FieldTypeRegistry;
 use TheatreCMS\Plugin\PluginManager;
 use TheatreCMS\Scheduler\ScheduledTaskRegistry;
 use TheatreCMS\Taxonomy\TaxonomyRegistry;
@@ -47,6 +48,7 @@ require_once APP_ROOT . '/app/menu-locations.php';
 require_once APP_ROOT . '/app/image-sizes.php';
 require_once APP_ROOT . '/app/content-types.php';
 require_once APP_ROOT . '/app/taxonomies.php';
+require_once APP_ROOT . '/app/field-types.php';
 require_once APP_ROOT . '/app/template-tags.php';
 require_once APP_ROOT . '/app/admin-menu.php';
 require_once APP_ROOT . '/app/scheduler.php';
@@ -122,6 +124,11 @@ AdminMenuRegistry::setInstance($adminMenuRegistry);
 $taxonomyRegistry = $container->get(TaxonomyRegistry::class);
 TaxonomyRegistry::setInstance($taxonomyRegistry);
 require_once APP_ROOT . '/app/core-taxonomies.php';
+
+// Instantiate the field type registry and load core field types.
+$fieldTypeRegistry = $container->get(FieldTypeRegistry::class);
+FieldTypeRegistry::setInstance($fieldTypeRegistry);
+require_once APP_ROOT . '/app/core-field-types.php';
 
 $queriedObject = $container->get(QueriedObject::class);
 QueriedObject::setInstance($queriedObject);
