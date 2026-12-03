@@ -11,6 +11,7 @@ use TheatreCMS\Auth\CapabilityRegistry;
 use TheatreCMS\ContentType\ContentTypeRegistry;
 use TheatreCMS\Field\FieldTypeRegistry;
 use TheatreCMS\Field\Type\SelectFieldType;
+use TheatreCMS\Field\Type\TextareaFieldType;
 use TheatreCMS\Field\Type\TextFieldType;
 use TheatreCMS\Routing\UrlPrefixRegistry;
 use TheatreCMS\Taxonomy\TaxonomyRegistry;
@@ -112,6 +113,7 @@ class CoreRegistrationsTest extends TestCase
         $registry = $this->registerCoreFieldTypes();
 
         $this->assertInstanceOf(TextFieldType::class, $registry->require('text'));
+        $this->assertInstanceOf(TextareaFieldType::class, $registry->require('textarea'));
         $this->assertInstanceOf(SelectFieldType::class, $registry->require('select'));
     }
 
